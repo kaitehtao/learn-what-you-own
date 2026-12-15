@@ -7,7 +7,7 @@ Start in the checkout of `kaitehtao/learn-what-you-own` on this machine. GitHub 
 1. Check `git remote get-url origin`, `git status -sb`, and `git fetch origin`. Confirm the repository before syncing. If offline, report that freshness is unknown.
 2. On clean main, run `git pull --ff-only origin main`. If dirty, diverged or on a task branch, preserve edits and compare with `git log --oneline --left-right HEAD...origin/main`. Never reset, force push, silently stash, or merge unrelated branches to sync.
 3. Use a separate branch or worktree per concurrent task. Check the latest main again before integrating. When authorized to share work, push the branch and open a pull request. Include checks, remaining work, and migration requirements for other sessions. Unpushed edits and chat history are local.
-4. For a release, watch Cloudflare Workers Builds and the GitHub Actions verification for the merged SHA. Keep production builds on main only. Verify production with `node scripts/verify-authority-parity.mjs --expected-commit "$(git rev-parse origin/main)"` after fetching. Report any mismatch. Avoid a second manual deploy while CI is active.
+4. Require a passing GitHub verify job before merging a pull request. For a release, watch Cloudflare Workers Builds and the GitHub Actions verification for the merged SHA. Keep production builds on main only. Verify production with `node scripts/verify-authority-parity.mjs --expected-commit "$(git rev-parse origin/main)"` after fetching. Report any mismatch. Avoid a second manual deploy while CI is active.
 
 Before substantive work, read:
 
