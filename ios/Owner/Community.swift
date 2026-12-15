@@ -3,7 +3,7 @@ import SwiftUI
 struct Community: View {
   @Environment(Session.self) var session
   @State private var name = ""
-  @State private var feed = ""
+  @State private var feed = "personal"
   var body: some View {
     List {
       Section {
@@ -12,6 +12,56 @@ struct Community: View {
         if name.handle.validHandle {
           NavigationLink("View @" + name.handle) { Profile(username: name.handle) }
         }
+      }
+      if session.active {
+        NavigationLink("My profile · @" + session.user) { Profile(username: session.user) }
+      }
+      Section("Discover") {
+        Picker("Feed", selection: $feed) {
+          Text("For you").tag("personal")
+          Text("Latest").tag("")
+          Text("Portfolio showcases").tag("showcases")
+          if session.active {
+            Text("Following").tag("following")
+            Text("Saved").tag("bookmarks")
+            Text("Mine").tag("mine")
+          }
+        }
+        if feed == "personal" {
+          Text(
+            "Star companies in Research to put matching posts first. Stars last until sign-out or app restart."
+          ).font(.footnote).foregroundStyle(.secondary)
+          ForEach(session.interests.sorted(), id: \.self) { symbol in
+            NavigationLink {
+              Dossier(ticker: symbol)
+            } label: {
+              Label(symbol, systemImage: "star.fill")
+            }.accessibilityIdentifier("topic-" + symbol)
+          }
+        }
+        if feed == "showcases" {
+          Text("Self-reported snapshots shared for discussion. Holdings can change.").font(
+            .footnote
+          ).foregroundStyle(.secondary)
+        }
+      }
+      Section("Contributors") {
+        Remote(key: "people", fetch: { () -> People in try await API().get("contributors") }) {
+          data in
+          ForEach(data.contributors.prefix(10)) { person in
+            NavigationLink {
+              Profile(username: person.username)
+            } label: {
+              Label("@" + person.username, systemImage: "person.crop.circle.fill").font(.headline)
+            }.accessibilityIdentifier("contributor-" + person.username)
+          }
+          if data.contributors.isEmpty { Text("No ranked contributors yet.") }
+        }
+      }
+      Section("Posts") {
+        PostRows(
+          filter: ["feed": ["personal", "showcases"].contains(feed) ? "" : feed],
+          showcases: feed == "showcases", interests: feed == "personal" ? session.interests : [])
       }
       Section("Study together") {
         NavigationLink {
@@ -23,69 +73,10 @@ struct Community: View {
           .footnote
         ).foregroundStyle(.secondary)
       }
-      Section("Contributors") {
-        Remote(key: "people", fetch: { () -> People in try await API().get("contributors") }) {
-          data in
-          ForEach(data.contributors.prefix(10)) { person in
-            NavigationLink {
-              Profile(username: person.username)
-            } label: {
-              Label("@" + person.username, systemImage: "person.crop.circle.fill").font(.headline)
-            }
-          }
-          if data.contributors.isEmpty { Text("No ranked contributors yet.") }
-        }
-      }
-      Section("Research & showcases") {
-        if session.active {
-          Picker("Posts", selection: $feed) {
-            Text("Everyone").tag("")
-            Text("Following").tag("following")
-            Text("Saved").tag("bookmarks")
-            Text("Mine").tag("mine")
-          }.pickerStyle(.segmented)
-        }
-        PostRows(filter: ["feed": feed])
-      }
       Link("Community guidelines", destination: site.appending(path: "community-guidelines"))
     }.navigationTitle("Community").toolbar { AccountButton() }
-  }
-}
-struct Profile: View {
-  @Environment(Session.self) var session
-  @State private var version = 0
-  let username: String
-  var body: some View {
-    Remote(
-      key: "\(version)-\(session.user)",
-      fetch: { () -> Member in try await session.api.get("members/" + username) }
-    ) { member in
-      List {
-        Section {
-          Text(member.profile.displayName ?? username).font(.title2.bold())
-          Text("\(member.followerCount) followers  ·  \(member.followingCount) following")
-            .foregroundStyle(.secondary)
-          if let bio = member.profile.bio, !bio.isEmpty { Text(bio) }
-          if let style = member.profile.investmentStyle, !style.isEmpty { Text(style).italic() }
-          if session.active && !member.isOwnProfile {
-            Submit(member.isFollowing ? "Unfollow" : "Follow") {
-              struct Follow: Encodable {
-                let username: String
-                let follow: Bool
-              }
-              try await session.api.change(
-                "follows", Follow(username: username, follow: !member.isFollowing))
-              version += 1
-            }
-            NavigationLink("Private message") { Compose(to: username) }
-            Safety(username: username)
-          } else if !session.active {
-            Button("Sign in to follow or message") { session.loginSheet = true }
-          }
-        }
-        Section("Research & showcases") { PostRows(filter: ["author": username]) }
-      }
-    }.navigationTitle("@" + username).navigationBarTitleDisplayMode(.inline)
+      .onAppear { session.feedRevision += 1 }
+      .refreshable { session.feedRevision += 1 }
   }
 }
 struct Safety: View {
@@ -142,6 +133,8 @@ struct Report: View {
 }
 struct PostRows: View {
   let filter: [String: String]
+  var showcases = false
+  var interests: Set<String> = []
   @Environment(Session.self) var session
   @State private var version = 0
   var body: some View {
@@ -149,10 +142,17 @@ struct PostRows: View {
       key: "\(filter)-\(version)-\(session.feedRevision)-\(session.user)",
       fetch: { () -> Feed in try await session.api.get("publications", filter) }
     ) { data in
-      let posts = data.publications.filter { filter["feed"] == "mine" || $0.published }
+      let posts =
+        filter["feed"] == "mine" && session.active
+        ? data.publications
+        : data.discover(
+          signedIn: session.active, author: filter["author"], showcases: showcases,
+          interests: interests)
       if posts.isEmpty {
         Text(
-          "No research here yet. Start with a company’s filings and write a thesis, or follow a contributor."
+          showcases
+            ? "No shared snapshots here yet."
+            : "No research here yet. Start with a company’s filings and write a thesis, or follow a contributor."
         ).foregroundStyle(
           .secondary)
       }
@@ -161,6 +161,14 @@ struct PostRows: View {
           PostView(post: post) { version += 1 }
         } label: {
           VStack(alignment: .leading, spacing: 6) {
+            if post.isShowcase {
+              Label("Self-reported portfolio", systemImage: "chart.pie").font(.caption.bold())
+            }
+            let matches = post.matches(interests)
+            if !matches.isEmpty {
+              Label("Matches " + matches.joined(separator: ", "), systemImage: "star.fill").font(
+                .caption)
+            }
             Text(post.title).font(.headline)
             Text("@" + post.authorUsername + " · " + post.visibility.capitalized).font(.caption)
             if !post.tickers.isEmpty {

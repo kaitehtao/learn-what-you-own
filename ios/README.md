@@ -39,3 +39,13 @@ Readers can bookmark published research and find it under Community → Saved. C
 ### Before inviting testers
 
 Use designated test accounts and a test backend for write-path validation. Confirm that the author can save, reopen and edit a private thesis while another account cannot read it. Submit it for followers-only review. Confirm it becomes readable only after approval and only for followers. Verify bookmark removal and comment visibility, then test reporting and withdrawal. The automated contract tests use local examples for these payloads. Simulator navigation uses live public data and performs no account writes.
+
+## Investor profiles and discovery
+
+In Research, open a company and choose **Prioritize in For you**. Community → For you lists starred companies and sorts recent accessible posts by the number of matching tickers. Ties keep the server order. Stars live only in app memory and clear on sign-out, session expiration or restart. They do not change your watchlist or portfolio.
+
+Use the Feed menu to browse **Latest** or **Portfolio showcases**. The service returns up to 200 recent publications before applying access controls. The showcase filter recognizes the iPhone editor’s standard self-reported disclosure because the service has no separate showcase type. Posts with other wording may be missed. Discovery never requests portfolio positions.
+
+Open a contributor to browse public connections, approved research activity, corrections with available sources, and posts visible to you. Connection lists show up to 100 entries each. Coverage reflects up to 250 contributions and corrections show up to 25 entries.
+
+Signed-in members can use **Community → My profile → Edit public profile** to preview and save their public identity and approach. The editor leaves the username unchanged and omits credentials and external links. Use designated test accounts on a test backend to check editing, canceling, following and audience restrictions before distribution.

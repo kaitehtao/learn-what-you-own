@@ -4,11 +4,13 @@ import SwiftUI
   var api = API()
   var user = ""
   var logoutKey = UUID()
+  var interests = Set<String>()
   var feedRevision = 0
   var loginSheet = false
   var active: Bool { api.token != nil }
   var expires = Date.distantFuture
   func leave() {
+    interests.removeAll()
     logoutKey = UUID()
     api = API()
     user = ""
@@ -166,6 +168,14 @@ struct Remote<Value, Content: View>: View {
   var key: String
   let fetch: () async throws -> Value
   @ViewBuilder var content: (Value) -> Content
+  var body: some View {
+    RemoteContent(fetch: fetch, content: content).id(key)
+  }
+}
+
+private struct RemoteContent<Value, Content: View>: View {
+  let fetch: () async throws -> Value
+  let content: (Value) -> Content
   @State private var value: Value?
   @State private var issue: String?
   @State private var generation = UUID()
@@ -193,11 +203,10 @@ struct Remote<Value, Content: View>: View {
       } else if let value {
         content(value)
       } else {
+        // A Group in a List forwards tasks to every row. Only load from the placeholder.
         ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+          .task { await load() }
       }
-    }.task(id: key) {
-      value = nil
-      await load()
     }.refreshable { await load() }
   }
 }

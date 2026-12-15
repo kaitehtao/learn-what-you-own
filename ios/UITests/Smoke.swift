@@ -10,6 +10,8 @@ final class Smoke: XCTestCase {
     XCTAssertTrue(app.buttons["startStudy"].exists)
     spotlight.tap()
     XCTAssertTrue(app.staticTexts["Owner Summary"].firstMatch.waitForExistence(timeout: 30))
+    app.buttons["interest"].firstMatch.tap()
+    XCTAssertTrue(app.buttons["study"].firstMatch.waitForExistence(timeout: 10))
     app.buttons["study"].firstMatch.tap()
     XCTAssertTrue(app.staticTexts["Who pays this company?"].waitForExistence(timeout: 10))
     app.buttons["Numbers"].firstMatch.tap()
@@ -25,7 +27,9 @@ final class Smoke: XCTestCase {
     app.buttons["Thesis"].firstMatch.tap()
     XCTAssertTrue(app.buttons["Sign in to write a thesis"].waitForExistence(timeout: 8))
     app.navigationBars.buttons.element(boundBy: 0).tap()
-    app.buttons["Filings"].firstMatch.tap()
+    let filings = app.buttons["Filings"].firstMatch
+    XCTAssertTrue(filings.waitForExistence(timeout: 30))
+    filings.tap()
     XCTAssertTrue(
       app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Period ended'")).firstMatch
         .waitForExistence(timeout: 5))
@@ -40,6 +44,32 @@ final class Smoke: XCTestCase {
     app.buttons["dismissSearch"].tap()
     app.tabBars.buttons["Community"].tap()
     XCTAssertTrue(app.textFields["Find a member by username"].waitForExistence(timeout: 6))
+    let topic = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'topic-'"))
+      .firstMatch
+    XCTAssertTrue(topic.waitForExistence(timeout: 8))
+    let member = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'contributor-'"))
+      .firstMatch
+    XCTAssertTrue(member.waitForExistence(timeout: 25))
+    let discovery = XCTAttachment(screenshot: app.screenshot())
+    discovery.name = "Community feed"
+    discovery.lifetime = .keepAlways
+    add(discovery)
+    member.tap()
+    XCTAssertTrue(app.buttons["Sign in to follow or message"].waitForExistence(timeout: 25))
+    XCTAssertFalse(app.buttons["Edit public profile"].exists)
+    let capture = XCTAttachment(screenshot: app.screenshot())
+    capture.name = "Investor profile"
+    capture.lifetime = .keepAlways
+    add(capture)
+    app.navigationBars.buttons.element(boundBy: 0).tap()
+    let feed = app.buttons["Feed, For you"]
+    XCTAssertTrue(feed.waitForExistence(timeout: 8))
+    feed.tap()
+    app.buttons["Portfolio showcases"].firstMatch.tap()
+    XCTAssertTrue(
+      app.staticTexts["Self-reported snapshots shared for discussion. Holdings can change."]
+        .waitForExistence(timeout: 8))
+    XCTAssertFalse(topic.exists)
     for tab in ["Messages", "Portfolio"] {
       app.tabBars.buttons[tab].tap()
       let signIn = app.buttons["Sign in to continue"]

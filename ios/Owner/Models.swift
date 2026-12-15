@@ -34,17 +34,70 @@ struct Contributor: Decodable, Identifiable {
 struct Member: Decodable {
   struct Profile: Decodable {
     let username: String
-    let displayName, bio, investmentStyle: String?
+    let displayName, bio, investmentStyle, timeHorizon, credential, websiteUrl, linkedinUrl: String?
+    let expertiseAreas: [String]
+  }
+  struct Person: Decodable {
+    let username, display_name: String?
+  }
+  struct Activity: Decodable {
+    let approvedContributions, companiesCovered, publishedCorrections: Int
+    let expertise: [String]
+  }
+  struct Correction: Decodable, Identifiable {
+    let id: Int
+    let summary, createdAt: String
+    let sourceUrl: String?
   }
   let profile: Profile
+  let researchActivity: Activity
+  let corrections: [Correction]
+  let followers, following: [Person]
   let followerCount, followingCount: Int
   let isFollowing, isOwnProfile: Bool
 }
 struct Account: Decodable {
-  struct Profile: Decodable { let username: String? }
+  struct Profile: Decodable {
+    let username, display_name, bio, investment_style, time_horizon, expertise_areas: String?
+  }
   let profile: Profile
 }
-struct Feed: Decodable { let publications: [Post] }
+struct PublicEdit: Encodable {
+  let username: String
+  var displayName, bio, investmentStyle, timeHorizon, expertiseAreas: String
+  init(_ profile: Account.Profile) {
+    username = profile.username ?? ""
+    displayName = profile.display_name ?? ""
+    bio = profile.bio ?? ""
+    investmentStyle = profile.investment_style ?? ""
+    timeHorizon = profile.time_horizon ?? ""
+    expertiseAreas = profile.expertise_areas ?? ""
+  }
+  var problem: String? {
+    if !username.validHandle { return "Complete your username on the website first." }
+    for (title, value, limit) in [
+      ("Display name", displayName, 80), ("Biography", bio, 500),
+      ("Investment style", investmentStyle, 160), ("Time horizon", timeHorizon, 80),
+      ("Expertise", expertiseAreas, 240),
+    ] {
+      if value.utf16.count > limit { return "\(title) must be at most \(limit) characters." }
+    }
+    return nil
+  }
+}
+struct Feed: Decodable {
+  let publications: [Post]
+  func discover(signedIn: Bool, author: String?, showcases: Bool, interests: Set<String>) -> [Post]
+  {
+    let eligible = publications.filter { post in
+      post.published && (signedIn || post.visibility == "public")
+        && (author == nil || post.authorUsername.lowercased() == author?.lowercased())
+        && (!showcases || post.isShowcase)
+    }
+    guard !interests.isEmpty else { return eligible }
+    return eligible.sorted { $0.matches(interests).count > $1.matches(interests).count }
+  }
+}
 struct Post: Decodable, Identifiable {
   let id: Int
   let title, authorUsername, visibility, status, editorialStatus: String
@@ -53,6 +106,10 @@ struct Post: Decodable, Identifiable {
   let bullCase, bearCase, risks, catalysts, valuation: String?
   let citations: [Citation]?
   let bookmarked: Bool?
+  var isShowcase: Bool { positionDisclosure == Showcase.disclosure }
+  func matches(_ interests: Set<String>) -> [String] {
+    tickers.filter { interests.contains($0) }
+  }
   var published: Bool {
     status == "published" && editorialStatus == "approved"
       && ["public", "followers", "selected"].contains(visibility)
@@ -88,7 +145,8 @@ struct Showcase: Encodable {
   let title, body, conflictDisclosure: String
   let visibility: Audience
   let submitForReview = true
-  let positionDisclosure = "I hold the selected securities. This is a self-reported snapshot."
+  let positionDisclosure = Showcase.disclosure
+  static let disclosure = "I hold the selected securities. This is a self-reported snapshot."
 }
 
 extension String {

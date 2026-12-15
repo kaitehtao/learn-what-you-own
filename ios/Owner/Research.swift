@@ -5,6 +5,7 @@ struct ResearchHome: View {
   @State private var query = ""
   @State private var market = "listed"
   @State private var page = 1
+  @State private var watchRevision = 0
   @Environment(Session.self) var session
   struct Watchlist: Decodable {
     struct Item: Decodable { let ticker: String }
@@ -42,8 +43,10 @@ struct ResearchHome: View {
       }.pickerStyle(.segmented).padding(.horizontal)
       if market == "saved" {
         if session.active {
-          Remote(key: "saved", fetch: { () -> Watchlist in try await session.api.get("watchlist") })
-          { watch in
+          Remote(
+            key: "saved-\(watchRevision)",
+            fetch: { () -> Watchlist in try await session.api.get("watchlist") }
+          ) { watch in
             List {
               if watch.items.isEmpty {
                 Text("Save a company from its research page to see it here.")
@@ -136,6 +139,7 @@ struct ResearchHome: View {
     }.background(Color(uiColor: .systemGroupedBackground))
       .navigationBarTitleDisplayMode(.inline)
       .toolbar(.hidden, for: .navigationBar)
+      .onAppear { if market == "saved" { watchRevision += 1 } }
       .onChange(of: query) { page = 1 }.onChange(of: market) {
         page = 1
         query = ""
@@ -193,6 +197,18 @@ struct Dossier: View {
             Label("Study the business", systemImage: "graduationcap.fill")
               .font(.headline).foregroundStyle(Color.ocean)
           }.accessibilityIdentifier("study")
+          let selected = session.interests.contains(ticker)
+          Button {
+            if selected {
+              session.interests.remove(ticker)
+            } else {
+              session.interests.insert(ticker)
+            }
+          } label: {
+            Label(
+              selected ? "Remove from For you" : "Prioritize in For you",
+              systemImage: selected ? "star.fill" : "star")
+          }.accessibilityIdentifier("interest")
           if session.active {
             NavigationLink("Add to portfolio") { AddPosition(symbol: ticker) {} }
           }

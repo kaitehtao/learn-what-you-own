@@ -81,6 +81,49 @@ import Foundation
     precondition(saved["bookmarked"] as? Bool == false && saved["action"] as? String == "bookmark")
     precondition("https://user:password@example.org/".source == nil)
     print("Passed discussion, bookmark and citation checks.")
+    let account = try decoder.decode(
+      Account.self,
+      from: Data(
+        #"{"profile":{"username":"owner","display_name":"Public","expertise_areas":"Accounting, Energy","role":"admin","credential_summary":"Pending"},"email":"private@example.org"}"#
+          .utf8))
+    var edit = PublicEdit(account.profile)
+    precondition(edit.problem == nil && edit.expertiseAreas == "Accounting, Energy")
+    let patch = try JSONSerialization.jsonObject(with: JSONEncoder().encode(edit)) as! [String: Any]
+    precondition(
+      Set(patch.keys) == [
+        "username", "displayName", "bio", "investmentStyle", "timeHorizon", "expertiseAreas",
+      ])
+    edit.bio = String(repeating: "📚", count: 251)
+    precondition(edit.problem != nil)
+    func sample(
+      _ id: Int, _ visibility: String = "public", _ status: String = "published",
+      _ review: String = "approved", snapshot: Bool = false
+    ) throws -> Post {
+      let values: [String: Any] = [
+        "id": id, "title": "Test", "authorUsername": "Author", "visibility": visibility,
+        "status": status, "editorialStatus": review, "tickers": [id == 2 ? "MATCH" : "OTHER"],
+        "positionDisclosure": snapshot ? Showcase.disclosure : "None",
+      ]
+      return try decoder.decode(Post.self, from: JSONSerialization.data(withJSONObject: values))
+    }
+    let examples = try Feed(publications: [
+      sample(1), sample(2, snapshot: true), sample(3, "private", snapshot: true),
+      sample(4, "public", "draft"), sample(5, "public", "published", "pending"),
+      sample(6, "followers"), sample(7, "selected"), sample(8, "public", "withdrawn"),
+    ])
+    precondition(
+      examples.discover(signedIn: false, author: nil, showcases: false, interests: ["MATCH"]).map(
+        \.id) == [2, 1])
+    precondition(
+      examples.discover(signedIn: true, author: "author", showcases: true, interests: []).map(\.id)
+        == [2])
+    precondition(
+      examples.discover(signedIn: true, author: nil, showcases: false, interests: []).map(\.id) == [
+        1, 2, 6, 7,
+      ])
+    precondition(
+      examples.discover(signedIn: true, author: "Other", showcases: false, interests: []).isEmpty)
+    print("Passed profile field, audience, ranking and portfolio discovery checks.")
     let people: People = try await client.get("contributors")
     if let first = people.contributors.first {
       let profile: Member = try await client.get("members/" + first.username)
