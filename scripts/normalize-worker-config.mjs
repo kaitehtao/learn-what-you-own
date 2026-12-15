@@ -40,9 +40,6 @@ for (const entry of await readdir(migrationDir, { withFileTypes: true })) {
 
 console.log(`Normalized generated Worker configuration for current Wrangler; removed ${removedMigrations} untracked migration artifact(s).`);
 
-// Workers Builds publishes after this command succeeds. Test this exact build.
-if (cloudflareBuild) {
-  for (const args of [["run", "release:preflight"], ["run", "lint"], ["exec", "--", "tsc", "--noEmit"], ["run", "test:built"]]) {
-    execFileSync("npm", args, { stdio: "inherit" });
-  }
-}
+// Run the production configuration checks here. GitHub Actions runs the
+// cross-platform test suite, including the native SQLite restore drill.
+if (cloudflareBuild) await import("./verify-production-config.mjs");
