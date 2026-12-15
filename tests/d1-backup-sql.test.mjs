@@ -44,3 +44,25 @@ test("checks SQL markers across stream boundaries and hashes the entire file", a
   await assert.rejects(verifySql(file, ["CREATE TABLE missing"], "D1"), /missing/);
   assert.equal(await sha256(file), createHash("sha256").update(sql).digest("hex"));
 });
+
+test("source totals deduplicate filing URLs and SEC accessions across companies", async () => {
+  const { sqliteBinary } = await import("../scripts/d1-backup-sql.mjs");
+  const { execFileSync } = await import("node:child_process");
+  const route = await readFile(new URL("../app/api/site-stats/route.ts", import.meta.url), "utf8");
+  const query = route.split("const sourceQuery = `")[1].split("`")[0];
+  const sql = `
+    CREATE TABLE filing_facts(ticker, source_url);
+    CREATE TABLE dossier_sources(ticker, url);
+    CREATE TABLE company_dossiers(ticker, status);
+    CREATE TABLE company_relationships(customer_ticker, supplier_ticker, source_url);
+    CREATE TABLE emerging_company_dossiers(slug, primary_source_url, roadshow_source_url);
+    INSERT INTO filing_facts VALUES ('A','https://sec.gov/Archives/edgar/data/1/123/a.htm'),
+      ('A','https://sec.gov/Archives/edgar/data/1/123/a.htm'),
+      ('B','https://sec.gov/Archives/edgar/data/1/123/b.htm');
+    INSERT INTO company_dossiers VALUES ('A','published'), ('B','draft');
+    INSERT INTO dossier_sources VALUES ('A','https://example.org/'), ('B','https://private.example/');
+    ${query};
+  `;
+  const rows = JSON.parse(execFileSync(sqliteBinary(), ["-json", ":memory:", sql], { encoding: "utf8" }));
+  assert.deepEqual(rows, [{ ticker: "A", count: 2 }, { ticker: "B", count: 1 }, { ticker: null, count: 2 }]);
+});

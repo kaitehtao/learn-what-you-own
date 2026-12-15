@@ -21,7 +21,9 @@ function canonicalize(value) {
   return value;
 }
 
-const results = await Promise.all(Object.entries(endpoints).map(async ([name, endpoint]) => {
+// Avoid sending three expensive database scans simultaneously.
+const results = [];
+for (const [name, endpoint] of Object.entries(endpoints)) {
   const response = await fetch(`${endpoint}?authority-check=${cacheBuster}`, {
     headers: { accept: "application/json", "cache-control": "no-cache" },
     redirect: "follow",
@@ -30,8 +32,8 @@ const results = await Promise.all(Object.entries(endpoints).map(async ([name, en
   const payload = await response.json();
   const stable = { ...payload };
   delete stable.checkedAt;
-  return { name, endpoint, finalUrl: response.url, payload, stable: JSON.stringify(canonicalize(stable)) };
-}));
+  results.push({ name, endpoint, finalUrl: response.url, payload, stable: JSON.stringify(canonicalize(stable)) });
+}
 
 const baseline = results[0];
 for (const result of results) {

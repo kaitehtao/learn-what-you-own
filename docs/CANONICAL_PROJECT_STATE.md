@@ -4,6 +4,10 @@ Last verified: 2026-09-15 (America/Los_Angeles)
 
 This document is the durable handoff for LearnWhatYouOwn. Historical ChatGPT and Codex conversations explain how the product evolved, but they are not deployment proof. When a chat conflicts with this document or live infrastructure, verify the live layer and update this file in the same release.
 
+## Cross-session releases (2026-12-14)
+
+GitHub Actions checks pull requests and publishes successful pushes to main to the production Cloudflare Worker. Consult the latest Actions run and verify the live SHA independently. The backup workflow streams large dump checks to avoid JavaScript string limits. The stats endpoint shares a single filing scan for both source counts and retains completed public results for up to two minutes per Worker isolate. No schema migration is required. See `docs/DEPLOYMENT.md` for recovery.
+
 ## Mission and product standard
 
 LearnWhatYouOwn helps investors understand the business behind every ticker. The product is an evidence-led ownership intelligence platform, not a trading terminal, stock-promotion feed, or unrestricted message board.
@@ -288,6 +292,6 @@ If Sites returns `Failed to publish the built site` with no actionable logs, sto
 
 ## Working with future assistants
 
-Start in `/Users/remarkai/Documents/LearnWhatYouOwn`. Read `AGENTS.md`, this file, `PRODUCT.md`, `docs/ARCHITECTURE.md`, `DATA_MODEL.md`, `EDITORIAL_STANDARDS.md`, and `docs/DEPLOYMENT.md` before changing architecture or production data.
+Start in the local checkout of `kaitehtao/learn-what-you-own` and follow the session sync procedure in `AGENTS.md`. Read `AGENTS.md`, this file, `PRODUCT.md`, `docs/ARCHITECTURE.md`, `DATA_MODEL.md`, `EDITORIAL_STANDARDS.md`, and `docs/DEPLOYMENT.md` before changing architecture or production data.
 
 Do not reconstruct current deployment state from archived chats. Use the repository and live verification tools. If an old conversation contains a useful product idea that is not represented here, add it through a reviewed issue or specification instead of treating the chat as an already implemented feature.

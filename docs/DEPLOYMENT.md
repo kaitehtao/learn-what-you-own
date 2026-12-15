@@ -253,6 +253,12 @@ from owner-narrative generation.
 
 ## Build and deploy
 
+GitHub Actions in `.github/workflows/ci.yml` is the normal deployment path. A push to main runs lint, type checks and tests before the production job builds the same SHA, verifies targets, checks the remote branch head, deploys and verifies the three public endpoints. Pull requests only run checks. Review migrations separately before merging. No database migrations run automatically.
+
+Inspect `gh run list --workflow ci.yml --branch main` and the deployment log for the exact verified SHA. A failed verification can occur after publishing. Inspect live versions before retrying. For recovery, prefer a tested revert through main. For an urgent rollback, confirm the account and previous healthy Worker version and use Wrangler rollback only with release authorization. Reconcile GitHub immediately afterwards.
+
+For local validation or an authorized manual recovery from a clean current main checkout:
+
 ```bash
 npm ci
 npm test
@@ -280,7 +286,6 @@ in Google Search Console after any canonical, route, or sitemap release.
 
 Before saving a Sites version, create the archive with `npm run sites:package -- <archive.tgz>`. The packager stages the existing production build, rewrites the derived Sites artifact to remove its D1 binding, omits all SQL migrations, and runs `sites:verify-archive` automatically. The repository configuration retains `d1: "DB"` because the canonical Cloudflare production build requires it. Do not upload an archive produced by copying `dist` or the working tree's `drizzle` directory directly.
 
-Alternatively, use the existing Cloudflare Git integration only after confirming it targets account `e5c3672efaf52cf5b417da2b09e687af`, Worker `learn-what-you-own`, and branch `main`.
 
 The apex and `www` hostnames use zone routes in `vite.config.ts`. Keep the existing proxied DNS records in place. Do not change the apex to a Wrangler `custom_domain` attachment: that conflicts with the externally managed records and can upload a new Worker while leaving the public domain on an older Sites origin.
 

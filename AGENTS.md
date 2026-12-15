@@ -2,7 +2,14 @@
 
 ## Start here
 
-The canonical checkout is `/Users/remarkai/Documents/LearnWhatYouOwn`. Before substantive work, read:
+Start in the checkout of `kaitehtao/learn-what-you-own` on this machine. GitHub `origin/main` is authoritative across computers and sessions.
+
+1. Check `git remote get-url origin`, `git status -sb`, and `git fetch origin`. Confirm the repository before syncing. If offline, report that freshness is unknown.
+2. On clean main, run `git pull --ff-only origin main`. If dirty, diverged or on a task branch, preserve edits and compare with `git log --oneline --left-right HEAD...origin/main`. Never reset, force push, silently stash, or merge unrelated branches to sync.
+3. Use a separate branch or worktree per concurrent task. Check the latest main again before integrating. When authorized to share work, push the branch and open a pull request. Include checks, remaining work, and migration requirements for other sessions. Unpushed edits and chat history are local.
+4. For a release, watch the GitHub Actions run for the merged SHA. Verify production with `node scripts/verify-authority-parity.mjs --expected-commit "$(git rev-parse origin/main)"` after fetching. Report any mismatch. Avoid a second manual deploy while CI is active.
+
+Before substantive work, read:
 
 - `docs/CANONICAL_PROJECT_STATE.md`
 - `PRODUCT.md`
