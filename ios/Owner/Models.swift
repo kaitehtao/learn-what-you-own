@@ -22,6 +22,7 @@ struct Claim: Decodable, Identifiable {
 struct Fact: Decodable, Identifiable {
   let id: Int
   let label, unit, periodEnd, form: String
+  let metricKey, fiscalPeriod, periodStart, filedAt: String?
   let value: Double
   let sourceUrl: String?
 }
@@ -49,6 +50,17 @@ struct Post: Decodable, Identifiable {
   let title, authorUsername, visibility, status, editorialStatus: String
   let body, summary, positionDisclosure, conflictDisclosure: String?
   let tickers: [String]
+  let bullCase, bearCase, risks, catalysts, valuation: String?
+  let citations: [Citation]?
+  let bookmarked: Bool?
+  var published: Bool {
+    status == "published" && editorialStatus == "approved"
+      && ["public", "followers", "selected"].contains(visibility)
+  }
+  var editable: Bool {
+    status == "draft" && editorialStatus == "not_submitted" && visibility == "private"
+      && tickers.count == 1
+  }
 }
 struct Mailbox: Decodable { let messages: [Message] }
 struct Message: Decodable, Identifiable {
@@ -84,7 +96,9 @@ extension String {
   var handle: String { clean.trimmingCharacters(in: CharacterSet(charactersIn: "@")) }
   var validHandle: Bool { range(of: "^[A-Za-z0-9_]{3,24}$", options: .regularExpression) != nil }
   var source: URL? {
-    guard let url = URL(string: self), url.scheme == "https", url.host != nil else { return nil }
+    guard let url = URL(string: self), url.scheme == "https", url.host?.isEmpty == false,
+      url.user == nil, url.password == nil
+    else { return nil }
     return url
   }
 }
@@ -154,4 +168,169 @@ struct API {
     req.httpBody = try JSONEncoder().encode(["email": email.clean, "password": password])
     return try JSONDecoder().decode(Login.self, from: try await send(req))
   }
+}
+
+struct Citation: Codable, Hashable {
+  let title, url, date, excerpt: String?
+  var link: URL? { url?.source }
+}
+
+struct StudyMetric: Identifiable {
+  let id: String
+  let title: String
+  let definition: String
+  let prompt: String
+  let facts: [Fact]
+
+  static func series(_ input: [Fact]) -> [StudyMetric] {
+    let topics = [
+      (
+        "revenue", "Revenue",
+        "Sales before expenses. Check whether growth came from higher prices, more units sold or acquisitions.",
+        "Could customers switch if the company raised prices?"
+      ),
+      (
+        "gross_profit", "Gross profit",
+        "Sales less the direct cost of what was sold. Gross profit can rise even when the company keeps less of each sales dollar.",
+        "Did gross profit grow faster than sales? Check gross margin in the annual report."
+      ),
+      (
+        "eps_diluted", "Diluted earnings per share",
+        "Earnings allocated to each share after accounting for potential dilution. A falling share count can lift this figure even with flat earnings.",
+        "Compare net income and the diluted share count. Which explains the change?"
+      ),
+      (
+        "operating_cash_flow", "Operating cash flow",
+        "Cash generated or used by operations. Collection and supplier payment timing can move this figure.",
+        "How much came from temporary changes in working capital?"
+      ),
+      (
+        "capital_expenditures", "Capital spending",
+        "Money spent on long-lived assets. A spending increase can fund growth or simply maintain existing operations.",
+        "What evidence would distinguish expansion from maintenance?"
+      ),
+      (
+        "net_income", "Net income",
+        "The profit or loss after expenses and taxes. One-time items can distort a comparison.",
+        "Which costs or gains are unlikely to repeat next year?"
+      ),
+    ]
+    return topics.compactMap { key, title, definition, prompt in
+      let annual = input.filter {
+        $0.metricKey == key && $0.fiscalPeriod == "FY"
+          && ["10-K", "10-K/A", "20-F", "20-F/A"].contains($0.form)
+          && $0.sourceUrl?.source != nil && $0.value.isFinite && $0.fullYear
+      }.sorted { a, b in
+        a.periodEnd == b.periodEnd
+          ? (a.filedAt ?? "") > (b.filedAt ?? "") : a.periodEnd > b.periodEnd
+      }
+      guard let first = annual.first else { return nil }
+      var seen = Set<String>()
+      let rows = annual.filter { $0.unit == first.unit && seen.insert($0.periodEnd).inserted }
+      return StudyMetric(
+        id: key, title: title, definition: definition, prompt: prompt,
+        facts: Array(rows.prefix(5).reversed()))
+    }
+  }
+
+  enum Direction: String, CaseIterable {
+    case up = "Higher"
+    case same = "Unchanged"
+    case down = "Lower"
+  }
+  var direction: Direction? {
+    guard facts.count >= 2, let last = facts.last else { return nil }
+    let prior = facts[facts.count - 2]
+    return last.value > prior.value ? .up : (last.value < prior.value ? .down : .same)
+  }
+}
+
+extension Fact {
+  var fullYear: Bool {
+    guard let start = periodStart else { return false }
+    let format = Date.ISO8601FormatStyle().year().month().day()
+    guard let a = try? format.parse(start), let b = try? format.parse(periodEnd) else {
+      return false
+    }
+    return (350...375).contains(Int(b.timeIntervalSince(a) / 86400) + 1)
+  }
+  var amount: String {
+    value.formatted(.number.precision(.fractionLength(0...6))) + " " + unit
+  }
+  var citation: Citation {
+    Citation(
+      title: "\(form) · \(label) · \(periodEnd)", url: sourceUrl, date: filedAt, excerpt: amount)
+  }
+}
+
+struct ThesisDraft: Encodable {
+  let id: Int?
+  let tickers: [String]
+  var title = "", body = "", bullCase = "", bearCase = "", risks = "", valuation = ""
+  var positionDisclosure = "", conflictDisclosure = ""
+  var citations: [Citation]
+  var visibility = "private" {
+    didSet { submitForReview = visibility != "private" }
+  }
+  private(set) var submitForReview = false
+  init(ticker: String, sources: [Citation]) {
+    id = nil
+    tickers = [ticker]
+    citations = sources
+  }
+  init(post: Post) {
+    id = post.id
+    tickers = post.tickers
+    title = post.title
+    body = post.body ?? ""
+    bullCase = post.bullCase ?? ""
+    bearCase = post.bearCase ?? ""
+    risks = post.risks ?? ""
+    valuation = post.valuation ?? ""
+    citations = post.citations ?? []
+    positionDisclosure = post.positionDisclosure ?? ""
+    conflictDisclosure = post.conflictDisclosure ?? ""
+  }
+  var problem: String? {
+    guard (3...180).contains(title.clean.count) else {
+      return "Give the thesis a title of 3–180 characters."
+    }
+    guard body.count <= 60000,
+      [bullCase, bearCase, risks, valuation].allSatisfy({ $0.count <= 12000 }),
+      [positionDisclosure, conflictDisclosure].allSatisfy({ $0.count <= 1000 })
+    else { return "Shorten the text before saving." }
+    guard submitForReview else { return nil }
+    guard ["followers", "public"].contains(visibility) else { return "Choose an audience." }
+    guard [body, bullCase, bearCase, risks, valuation].allSatisfy({ !$0.clean.isEmpty }) else {
+      return "Complete the business, bull, bear, valuation and disproof sections before review."
+    }
+    guard
+      !citations.isEmpty
+        && citations.allSatisfy({ $0.link != nil && !($0.title ?? "").clean.isEmpty })
+    else { return "Include a named HTTPS source." }
+    guard !positionDisclosure.clean.isEmpty && !conflictDisclosure.clean.isEmpty else {
+      return "Disclose positions and conflicts, including if you have none."
+    }
+    return nil
+  }
+}
+
+struct ThreadResponse: Decodable {
+  struct Comment: Decodable, Identifiable {
+    let id: Int
+    let author_username, body, created_at: String
+  }
+  let publication: Post
+  let comments: [Comment]
+}
+
+struct PublicationBookmark: Encodable {
+  let action = "bookmark"
+  let publicationId: Int
+  let bookmarked: Bool
+}
+struct PublicationComment: Encodable {
+  let action = "comment"
+  let publicationId: Int
+  let body: String
 }

@@ -13,6 +13,16 @@ struct Community: View {
           NavigationLink("View @" + name.handle) { Profile(username: name.handle) }
         }
       }
+      Section("Study together") {
+        NavigationLink {
+          StudyEntry(ticker: "AAPL")
+        } label: {
+          Label("Practice with Apple’s filings", systemImage: "graduationcap")
+        }
+        Text("Open any company and choose Study the business to build your own case.").font(
+          .footnote
+        ).foregroundStyle(.secondary)
+      }
       Section("Contributors") {
         Remote(key: "people", fetch: { () -> People in try await API().get("contributors") }) {
           data in
@@ -31,6 +41,7 @@ struct Community: View {
           Picker("Posts", selection: $feed) {
             Text("Everyone").tag("")
             Text("Following").tag("following")
+            Text("Saved").tag("bookmarks")
             Text("Mine").tag("mine")
           }.pickerStyle(.segmented)
         }
@@ -46,7 +57,8 @@ struct Profile: View {
   let username: String
   var body: some View {
     Remote(
-      key: "\(version)", fetch: { () -> Member in try await session.api.get("members/" + username) }
+      key: "\(version)-\(session.user)",
+      fetch: { () -> Member in try await session.api.get("members/" + username) }
     ) { member in
       List {
         Section {
@@ -134,14 +146,17 @@ struct PostRows: View {
   @State private var version = 0
   var body: some View {
     Remote(
-      key: "\(filter)-\(version)",
+      key: "\(filter)-\(version)-\(session.feedRevision)-\(session.user)",
       fetch: { () -> Feed in try await session.api.get("publications", filter) }
     ) { data in
-      if data.publications.isEmpty {
-        Text("No posts here yet. Share a portfolio from the Portfolio tab.").foregroundStyle(
+      let posts = data.publications.filter { filter["feed"] == "mine" || $0.published }
+      if posts.isEmpty {
+        Text(
+          "No research here yet. Start with a company’s filings and write a thesis, or follow a contributor."
+        ).foregroundStyle(
           .secondary)
       }
-      ForEach(data.publications) { post in
+      ForEach(posts) { post in
         NavigationLink {
           PostView(post: post) { version += 1 }
         } label: {
@@ -176,10 +191,17 @@ struct PostView: View {
       }
       if let summary = post.summary, !summary.isEmpty { Text(summary).font(.headline) }
       Text(post.body ?? "")
+      ResearchSections(post: post)
+      if session.active && session.user == post.authorUsername && post.editable {
+        NavigationLink("Continue private draft") {
+          ThesisEditor(draft: ThesisDraft(post: post), changed: changed)
+        }
+      }
       Section("Disclosures") {
         Text(post.positionDisclosure ?? "")
         Text(post.conflictDisclosure ?? "")
       }
+      if post.published { Discussion(post: post) }
       Link(
         "Read full research on the website",
         destination: site.appending(path: "research/community").appending(queryItems: [

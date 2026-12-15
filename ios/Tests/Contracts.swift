@@ -9,6 +9,78 @@ import Foundation
     let research: Research = try await client.get("research", ["ticker": "AAPL"])
     precondition(research.claims.contains { $0.sourceUrl?.source != nil })
     precondition(research.facts.contains { $0.sourceUrl?.source != nil })
+    let metrics = StudyMetric.series(research.facts)
+    guard let metric = metrics.first(where: { $0.direction != nil }), let newest = metric.facts.last
+    else {
+      throw Problem("No comparable annual series in the public filing response.")
+    }
+    precondition(
+      metric.facts.count <= 5 && metric.facts.allSatisfy { $0.fullYear && $0.unit == newest.unit })
+    let dates = metric.facts.map(\.periodEnd)
+    precondition(dates == dates.sorted() && Set(dates).count == dates.count)
+    let duplicate = Fact(
+      id: -1, label: newest.label, unit: newest.unit, periodEnd: newest.periodEnd,
+      form: newest.form, metricKey: newest.metricKey, fiscalPeriod: "FY",
+      periodStart: newest.periodStart, filedAt: "1900-01-01", value: newest.value,
+      sourceUrl: newest.sourceUrl)
+    let quarter = Fact(
+      id: -2, label: newest.label, unit: newest.unit, periodEnd: newest.periodEnd, form: "10-Q",
+      metricKey: newest.metricKey, fiscalPeriod: "Q4", periodStart: newest.periodStart,
+      filedAt: newest.filedAt, value: newest.value, sourceUrl: newest.sourceUrl)
+    precondition(StudyMetric.series([quarter]).isEmpty)
+    let single = StudyMetric.series([duplicate, newest, quarter]).first
+    precondition(single?.facts.map(\.id) == [newest.id] && single?.direction == nil)
+    var draft = ThesisDraft(ticker: "AAPL", sources: [])
+    draft.title = "A study"
+    precondition(draft.problem == nil && !draft.submitForReview)
+    draft.visibility = "followers"
+    precondition(draft.problem != nil)
+    draft.body = "Business"
+    draft.bullCase = "Upside"
+    draft.bearCase = "Downside"
+    draft.valuation = "Assumptions"
+    draft.risks = "Disproof"
+    precondition(draft.problem != nil)
+    draft.citations = [newest.citation]
+    precondition(draft.problem != nil)
+    draft.positionDisclosure = "None"
+    draft.conflictDisclosure = "None"
+    precondition(draft.problem == nil && draft.submitForReview)
+    draft.visibility = "private"
+    let payload =
+      try JSONSerialization.jsonObject(with: JSONEncoder().encode(draft)) as! [String: Any]
+    precondition(
+      payload["visibility"] as? String == "private" && payload["submitForReview"] as? Bool == false)
+    let privatePost = try decoder.decode(
+      Post.self,
+      from: Data(
+        #"{"id":22,"title":"My thesis","authorUsername":"reader","visibility":"private","status":"draft","editorialStatus":"not_submitted","tickers":["TEST"],"citations":[]}"#
+          .utf8))
+    precondition(!privatePost.published && privatePost.editable)
+    let resumed = ThesisDraft(post: privatePost)
+    precondition(resumed.id == 22 && resumed.visibility == "private" && !resumed.submitForReview)
+    print(
+      "Passed sourced annual series, duplicate filing, quarter exclusion, private draft and review checks."
+    )
+    let discussion = try decoder.decode(
+      ThreadResponse.self,
+      from: Data(
+        #"{"publication":{"id":7,"title":"Member thesis","authorUsername":"author","visibility":"followers","status":"published","editorialStatus":"approved","tickers":["TEST"],"bookmarked":true},"comments":[{"id":3,"author_username":"reader","body":"What would you test?","created_at":"2026-01-01"}]}"#
+          .utf8))
+    precondition(discussion.publication.published && !discussion.publication.editable)
+    precondition(discussion.comments.first?.author_username == "reader")
+    let response = PublicationComment(publicationId: discussion.publication.id, body: "A question")
+    let comment =
+      try JSONSerialization.jsonObject(with: JSONEncoder().encode(response)) as! [String: Any]
+    precondition(
+      Set(comment.keys) == ["publicationId", "body", "action"]
+        && comment["action"] as? String == "comment")
+    let bookmark = PublicationBookmark(publicationId: discussion.publication.id, bookmarked: false)
+    let saved =
+      try JSONSerialization.jsonObject(with: JSONEncoder().encode(bookmark)) as! [String: Any]
+    precondition(saved["bookmarked"] as? Bool == false && saved["action"] as? String == "bookmark")
+    precondition("https://user:password@example.org/".source == nil)
+    print("Passed discussion, bookmark and citation checks.")
     let people: People = try await client.get("contributors")
     if let first = people.contributors.first {
       let profile: Member = try await client.get("members/" + first.username)

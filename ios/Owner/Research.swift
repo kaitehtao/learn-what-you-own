@@ -83,6 +83,16 @@ struct ResearchHome: View {
                 } label: {
                   Spotlight()
                 }.buttonStyle(.plain).accessibilityIdentifier("spotlight")
+                NavigationLink {
+                  StudyEntry(ticker: "AAPL")
+                } label: {
+                  HStack {
+                    Label("Start the four-part Apple study", systemImage: "graduationcap.fill")
+                    Spacer()
+                    Image(systemName: "arrow.right")
+                  }.font(.subheadline.bold()).padding(14)
+                    .background(Color.blue.opacity(0.09), in: RoundedRectangle(cornerRadius: 15))
+                }.accessibilityIdentifier("startStudy")
               }
               HStack {
                 Text(query.isEmpty ? "Browse companies" : "Search results").font(.title3.bold())
@@ -177,6 +187,12 @@ struct Dossier: View {
           Label("\(data.sourceCount) research sources", systemImage: "doc.text.magnifyingglass")
             .foregroundStyle(.secondary)
           Link("Full company dossier", destination: companyURL(ticker))
+          NavigationLink {
+            Study(ticker: ticker, research: data)
+          } label: {
+            Label("Study the business", systemImage: "graduationcap.fill")
+              .font(.headline).foregroundStyle(Color.ocean)
+          }.accessibilityIdentifier("study")
           if session.active {
             NavigationLink("Add to portfolio") { AddPosition(symbol: ticker) {} }
           }
@@ -226,7 +242,10 @@ struct Dossier: View {
             }
           }
         } else {
-          PostRows(filter: ["ticker": ticker])
+          Section("Start a discussion") {
+            NavigationLink("Build a sourced thesis") { Study(ticker: ticker, research: data) }
+          }
+          Section("Member research") { PostRows(filter: ["ticker": ticker]) }
         }
       }
     }.navigationTitle(ticker).navigationBarTitleDisplayMode(.inline).toolbar(

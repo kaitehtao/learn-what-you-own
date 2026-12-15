@@ -24,3 +24,18 @@ swiftc ios/Owner/Models.swift ios/Tests/Contracts.swift -o /tmp/lwyo-contracts
 Run Product → Test in Xcode to exercise public navigation and signed-out screens on the simulator. These checks use live public data. For account testing use two designated test accounts. Confirm that a private message is visible only to the participants, blocked contacts cannot send, a pending showcase is hidden from other users, and withdrawal removes access. Do not run these actions against real members as a test.
 
 Before distribution, verify account flows on devices, review privacy and moderation requirements, configure Apple signing and prepare TestFlight. There is no background push delivery or brokerage connection in this build.
+
+## Guided stock studies
+
+Start the four-part Apple study from Research, or open any company and choose **Study the business**.
+
+1. **Business** asks who pays, why they buy again and how the company earns revenue. Select sources to carry into your thesis.
+2. **Numbers** charts up to five available full-year periods for each supported measure. It uses dated SEC figures with matching units and HTTPS sources, excludes partial years, and uses the newest filing for each period. The question compares the last two available periods. A missing period does not imply zero.
+3. **Debate** presents the available published bull and bear cases. Identify a result that would disprove your view and question the assumptions behind the price.
+4. **Thesis** lets members preview a private draft or submit a sourced argument for editorial review. The study selections are temporary. A saved private draft appears under Community → Mine. Reopen an unsubmitted single-company private draft there to revise it. Changing the audience to followers or public requires evidence, both cases, valuation, a disproof condition and disclosures.
+
+Readers can bookmark published research and find it under Community → Saved. Comments are separate from editorial research. They are visible to the publication’s audience immediately after confirmation. Members can report a comment, open its author's profile or block the author.
+
+### Before inviting testers
+
+Use designated test accounts and a test backend for write-path validation. Confirm that the author can save, reopen and edit a private thesis while another account cannot read it. Submit it for followers-only review. Confirm it becomes readable only after approval and only for followers. Verify bookmark removal and comment visibility, then test reporting and withdrawal. The automated contract tests use local examples for these payloads. Simulator navigation uses live public data and performs no account writes.

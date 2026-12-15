@@ -3,10 +3,13 @@ import SwiftUI
 @MainActor @Observable final class Session {
   var api = API()
   var user = ""
+  var logoutKey = UUID()
+  var feedRevision = 0
   var loginSheet = false
   var active: Bool { api.token != nil }
   var expires = Date.distantFuture
   func leave() {
+    logoutKey = UUID()
     api = API()
     user = ""
     expires = .distantFuture
@@ -44,7 +47,7 @@ import SwiftUI
           }
         }.tabItem { Label("Portfolio", systemImage: "chart.pie") }.tag(3)
       }
-      .id(session.user)
+      .id(session.logoutKey)
       .sheet(isPresented: $session.loginSheet) { LoginView() }
       .environment(session)
       .tint(.ocean)
