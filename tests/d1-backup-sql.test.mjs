@@ -32,3 +32,15 @@ test("normalizes and restores a D1 export atomically", async () => {
   await normalizeD1RestoreFile(rawFile, streamedFile);
   assert.equal(await readFile(streamedFile, "utf8"), normalized);
 });
+
+test("checks SQL markers across stream boundaries and hashes the entire file", async () => {
+  const { sha256, verifySql } = await import("../scripts/backup-streams.mjs");
+  const { createHash } = await import("node:crypto");
+  const directory = await mkdtemp(path.join(os.tmpdir(), "lwyo-stream-test-"));
+  const file = path.join(directory, "dump.sql");
+  const sql = " ".repeat(65530) + "CREATE TABLE companies (ticker TEXT);" + " ".repeat(70000);
+  await writeFile(file, sql);
+  await verifySql(file, ["CREATE TABLE companies"], "D1");
+  await assert.rejects(verifySql(file, ["CREATE TABLE missing"], "D1"), /missing/);
+  assert.equal(await sha256(file), createHash("sha256").update(sql).digest("hex"));
+});
