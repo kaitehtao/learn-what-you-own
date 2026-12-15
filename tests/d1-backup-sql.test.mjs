@@ -72,3 +72,28 @@ test("source totals deduplicate filing URLs and SEC accessions across companies"
   assert.equal(rows[0].total, 2);
   assert.deepEqual(JSON.parse(rows[0].by_ticker), { A: 2, B: 1 });
 });
+
+test("temporary D1 overload can use recent public stats but verification requires a fresh read", async () => {
+  const { publicStatsReader } = await import("../app/data/publicStatsReader.ts");
+  let now = 0;
+  let failures = 0;
+  const delays = [];
+  const read = publicStatsReader(async () => {
+    if (failures > 0) { failures--; throw new Error("D1_ERROR: D1 DB is overloaded"); }
+    return Response.json({ checkedAt: now });
+  }, async ms => { delays.push(ms); }, () => now);
+  const request = new Request("https://example.org/api/site-stats");
+  await read(request);
+  now = 100;
+  failures = 2;
+  assert.equal((await read(request)).headers.get("x-stats-fallback"), "1");
+  const live = await read(new Request(request.url + "?authority-check=1"));
+  assert.deepEqual(await live.json(), { checkedAt: 100 });
+  assert.deepEqual(delays, [500]);
+  now = 400000;
+  failures = 5;
+  assert.equal((await read(request)).status, 503);
+  assert.equal(failures, 1);
+  const broken = publicStatsReader(async () => { throw new Error("missing table"); });
+  await assert.rejects(broken(request), /missing table/);
+});

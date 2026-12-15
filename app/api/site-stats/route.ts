@@ -1,9 +1,10 @@
+import { publicStatsReader } from "../../data/publicStatsReader";
 import { env } from "cloudflare:workers";
 import { featuredDossiers } from "../../data/featuredDossiers";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+async function loadStats() {
   const runtimeEnv = env as typeof env & { RELEASE_COMMIT_SHA?: string };
   const [catalog, dossiers, sourceCounts, claims] = await Promise.all([
     env.DB.prepare(`SELECT COUNT(*) AS total,
@@ -43,4 +44,10 @@ export async function GET() {
     checkedAt: new Date().toISOString(),
   };
   return Response.json(payload, { headers: { "cache-control": "no-store, max-age=0" } });
+}
+
+const readStats = publicStatsReader(loadStats);
+
+export async function GET(request: Request) {
+  return readStats(request);
 }
