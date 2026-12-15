@@ -188,6 +188,7 @@
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = Push.entitlements;
 				PUSH_ENVIRONMENT = development;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = SDECNSJY78;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = LearnWhatYouOwn;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -211,6 +212,7 @@
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = Push.entitlements;
 				PUSH_ENVIRONMENT = production;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = SDECNSJY78;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = LearnWhatYouOwn;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -229,6 +231,7 @@
 		B00000000000000000000007 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				DEVELOPMENT_TEAM = SDECNSJY78;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.learnwhatyouown.iphone.uitests;
@@ -242,6 +245,7 @@
 		B00000000000000000000008 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				DEVELOPMENT_TEAM = SDECNSJY78;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.learnwhatyouown.iphone.uitests;
