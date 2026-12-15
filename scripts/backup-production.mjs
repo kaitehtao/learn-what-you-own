@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
-import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
+import { sha256 } from "./backup-streams.mjs";
+import { mkdir, readdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import { run } from "./command.mjs";
@@ -20,10 +20,6 @@ function requireValue(name) {
   const value = process.env[name];
   if (!value) throw new Error(`${name} is required for a complete production backup.`);
   return value;
-}
-
-async function sha256(file) {
-  return createHash("sha256").update(await readFile(file)).digest("hex");
 }
 
 async function manifestFiles(root, current = root) {

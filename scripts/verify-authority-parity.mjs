@@ -21,7 +21,9 @@ function canonicalize(value) {
   return value;
 }
 
-const results = await Promise.all(Object.entries(endpoints).map(async ([name, endpoint]) => {
+// Keep the production checks sequential to limit D1 load.
+const results = [];
+for (const [name, endpoint] of Object.entries(endpoints)) {
   const response = await fetch(`${endpoint}?authority-check=${cacheBuster}`, {
     headers: { accept: "application/json", "cache-control": "no-cache" },
     redirect: "follow",
@@ -30,8 +32,8 @@ const results = await Promise.all(Object.entries(endpoints).map(async ([name, en
   const payload = await response.json();
   const stable = { ...payload };
   delete stable.checkedAt;
-  return { name, endpoint, finalUrl: response.url, payload, stable: JSON.stringify(canonicalize(stable)) };
-}));
+  results.push({ name, endpoint, finalUrl: response.url, payload, stable: JSON.stringify(canonicalize(stable)) });
+}
 
 const baseline = results[0];
 for (const result of results) {
@@ -44,7 +46,7 @@ for (const result of results) {
 }
 
 const stats = baseline.payload;
-if (!(stats.researchableSymbols > 0 && stats.publishedDossiers > 0 && stats.publishedClaims > 0)) {
+if (!(stats.researchableSymbols > 0 && stats.publishedDossiers > 0 && stats.publishedClaims > 0 && stats.uniquePrimarySources > 0)) {
   throw new Error("Authority check returned an implausibly empty production dataset.");
 }
 

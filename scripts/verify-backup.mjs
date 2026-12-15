@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256, verifySql } from "./backup-streams.mjs";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
@@ -9,18 +9,12 @@ if (manifest.format !== 1 || !Array.isArray(manifest.files)) throw new Error("Un
 for (const expected of manifest.files) {
   const file = path.join(backupDir, expected.path);
   const info = await stat(file);
-  const hash = createHash("sha256").update(await readFile(file)).digest("hex");
+  const hash = await sha256(file);
   if (info.size !== expected.bytes || hash !== expected.sha256) throw new Error(`Backup integrity failure: ${expected.path}`);
 }
-const d1Sql = await readFile(path.join(backupDir, "d1-restore.sql"), "utf8");
-for (const required of ["CREATE TABLE companies", "CREATE TABLE `company_dossiers`", "CREATE TABLE `filing_facts`"]) {
-  if (!d1Sql.includes(required)) throw new Error(`D1 restore file is missing ${required}.`);
-}
+await verifySql(path.join(backupDir, "d1-restore.sql"), ["CREATE TABLE companies", "CREATE TABLE `company_dossiers`", "CREATE TABLE `filing_facts`"], "D1");
 if (manifest.supabase) {
-  const supabaseSql = await readFile(path.join(backupDir, "supabase.sql"), "utf8");
-  for (const required of ['CREATE SCHEMA "auth"', 'CREATE SCHEMA "public"', 'CREATE SCHEMA "storage"', 'CREATE TABLE "auth"."users"', 'CREATE TABLE "public"."profiles"', 'CREATE TABLE "storage"."objects"']) {
-    if (!supabaseSql.includes(required)) throw new Error(`Supabase restore file is missing ${required}.`);
-  }
+  await verifySql(path.join(backupDir, "supabase.sql"), ['CREATE SCHEMA "auth"', 'CREATE SCHEMA "public"', 'CREATE SCHEMA "storage"', 'CREATE TABLE "auth"."users"', 'CREATE TABLE "public"."profiles"', 'CREATE TABLE "storage"."objects"'], "Supabase");
   const counts = JSON.parse(await readFile(path.join(backupDir, "supabase-counts.json"), "utf8"));
   for (const relation of ["auth.users", "public.profiles", "storage.buckets", "storage.objects"]) {
     if (!Number.isInteger(Number(counts[relation])) || Number(counts[relation]) < 0) throw new Error(`Invalid Supabase source count for ${relation}.`);

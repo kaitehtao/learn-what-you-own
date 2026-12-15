@@ -251,7 +251,19 @@ management extraction run as separate bounded stages, only one profile job may
 be active at a time, and profile AI work runs on a separate scheduled invocation
 from owner-narrative generation.
 
+## Public source count snapshot
+
+On a new database apply `drizzle/0050_site_source_counts.sql` once and initialize the row using the exported SQL in `app/data/siteSourceCounts.ts`. Production was initialized on 2026-12-15 UTC. The existing 15-minute trigger replaces it atomically. Check `sourcesRefreshedAt` (UTC) on the stats endpoint if freshness is in doubt.
+
 ## Build and deploy
+
+Disable the legacy Cloudflare Workers Builds triggers in Worker settings. The repository rejects those builds because they previously published feature branches to production. Older branches lack the guard and should be updated from main before pushing.
+
+GitHub Actions in `.github/workflows/ci.yml` is the normal deployment path. A push to main runs lint, type checks and tests before the production job builds the same SHA, verifies targets, checks the remote branch head, deploys and verifies the three public endpoints. Pull requests only run checks. Review migrations separately before merging. No database migrations run automatically.
+
+Inspect `gh run list --workflow ci.yml --branch main` and the deployment log for the exact verified SHA. A failed verification can occur after publishing. Inspect live versions before retrying. For recovery, prefer a tested revert through main. For an urgent rollback, confirm the account and previous healthy Worker version and use Wrangler rollback only with release authorization. Reconcile GitHub immediately afterwards.
+
+For local validation or an authorized manual recovery from a clean current main checkout:
 
 ```bash
 npm ci
@@ -280,7 +292,6 @@ in Google Search Console after any canonical, route, or sitemap release.
 
 Before saving a Sites version, create the archive with `npm run sites:package -- <archive.tgz>`. The packager stages the existing production build, rewrites the derived Sites artifact to remove its D1 binding, omits all SQL migrations, and runs `sites:verify-archive` automatically. The repository configuration retains `d1: "DB"` because the canonical Cloudflare production build requires it. Do not upload an archive produced by copying `dist` or the working tree's `drizzle` directory directly.
 
-Alternatively, use the existing Cloudflare Git integration only after confirming it targets account `e5c3672efaf52cf5b417da2b09e687af`, Worker `learn-what-you-own`, and branch `main`.
 
 The apex and `www` hostnames use zone routes in `vite.config.ts`. Keep the existing proxied DNS records in place. Do not change the apex to a Wrangler `custom_domain` attachment: that conflicts with the externally managed records and can upload a new Worker while leaving the public domain on an older Sites origin.
 

@@ -4,6 +4,12 @@ Last verified: 2026-09-15 (America/Los_Angeles)
 
 This document is the durable handoff for LearnWhatYouOwn. Historical ChatGPT and Codex conversations explain how the product evolved, but they are not deployment proof. When a chat conflicts with this document or live infrastructure, verify the live layer and update this file in the same release.
 
+## Cross-session releases (2026-12-14)
+
+GitHub Actions checks pull requests and publishes successful pushes to main to the production Cloudflare Worker. Consult the latest Actions run and verify the live SHA independently. The backup workflow streams large dump checks to avoid JavaScript string limits. The stats endpoint reads a derived snapshot refreshed by the existing 15-minute job. The legacy Cloudflare build connection deployed feature branches while preserving a stale release variable. Disable its automatic builds and keep the Vite guard in place.
+
+Applied additive D1 migration 0050 and initialized the single snapshot on 2026-12-15 at 02:29 UTC after encrypted backup and restore drill [49446083269](https://github.com/kaitehtao/learn-what-you-own/actions/runs/49446083269). The audit counted 132,422 distinct documents, 2,987 unique ticker keys, no invalid counts and 2,999 unchanged dossier rows. Prior to this release Cloudflare had published version f9e30d7e-f617-4ab3-92ec-5d31dd70b880 from the recovery branch. Earlier versions can ignore the additive table. Use the merged commit's Actions log for its deploy time, SHA and verification. See `docs/DEPLOYMENT.md` for recovery.
+
 ## Mission and product standard
 
 LearnWhatYouOwn helps investors understand the business behind every ticker. The product is an evidence-led ownership intelligence platform, not a trading terminal, stock-promotion feed, or unrestricted message board.
@@ -288,6 +294,6 @@ If Sites returns `Failed to publish the built site` with no actionable logs, sto
 
 ## Working with future assistants
 
-Start in `/Users/remarkai/Documents/LearnWhatYouOwn`. Read `AGENTS.md`, this file, `PRODUCT.md`, `docs/ARCHITECTURE.md`, `DATA_MODEL.md`, `EDITORIAL_STANDARDS.md`, and `docs/DEPLOYMENT.md` before changing architecture or production data.
+Start in the local checkout of `kaitehtao/learn-what-you-own` and follow the session sync procedure in `AGENTS.md`. Read `AGENTS.md`, this file, `PRODUCT.md`, `docs/ARCHITECTURE.md`, `DATA_MODEL.md`, `EDITORIAL_STANDARDS.md`, and `docs/DEPLOYMENT.md` before changing architecture or production data.
 
 Do not reconstruct current deployment state from archived chats. Use the repository and live verification tools. If an old conversation contains a useful product idea that is not represented here, add it through a reviewed issue or specification instead of treating the chat as an already implemented feature.

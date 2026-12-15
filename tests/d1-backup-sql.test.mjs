@@ -32,3 +32,43 @@ test("normalizes and restores a D1 export atomically", async () => {
   await normalizeD1RestoreFile(rawFile, streamedFile);
   assert.equal(await readFile(streamedFile, "utf8"), normalized);
 });
+
+test("checks SQL markers across stream boundaries and hashes the entire file", async () => {
+  const { sha256, verifySql } = await import("../scripts/backup-streams.mjs");
+  const { createHash } = await import("node:crypto");
+  const directory = await mkdtemp(path.join(os.tmpdir(), "lwyo-stream-test-"));
+  const file = path.join(directory, "dump.sql");
+  const sql = " ".repeat(65530) + "CREATE TABLE companies (ticker TEXT);" + " ".repeat(70000);
+  await writeFile(file, sql);
+  await verifySql(file, ["CREATE TABLE companies"], "D1");
+  await assert.rejects(verifySql(file, ["CREATE TABLE missing"], "D1"), /missing/);
+  assert.equal(await sha256(file), createHash("sha256").update(sql).digest("hex"));
+});
+
+test("source totals deduplicate filing URLs and SEC accessions across companies", async () => {
+  const { sqliteBinary } = await import("../scripts/d1-backup-sql.mjs");
+  const { execFileSync } = await import("node:child_process");
+  const route = await readFile(new URL("../app/data/siteSourceCounts.ts", import.meta.url), "utf8");
+  const query = route.split("const sourceQuery = `")[1].split("`")[0];
+  const migration = await readFile(new URL("../drizzle/0050_site_source_counts.sql", import.meta.url), "utf8");
+  const sql = `
+    ${migration}
+    CREATE TABLE filing_facts(ticker, source_url);
+    CREATE TABLE dossier_sources(ticker, url);
+    CREATE TABLE company_dossiers(ticker, status);
+    CREATE TABLE company_relationships(customer_ticker, supplier_ticker, source_url);
+    CREATE TABLE emerging_company_dossiers(slug, primary_source_url, roadshow_source_url);
+    INSERT INTO filing_facts VALUES ('A','https://sec.gov/Archives/edgar/data/1/123/a.htm'),
+      ('A','https://sec.gov/Archives/edgar/data/1/123/a.htm'),
+      ('B','https://sec.gov/Archives/edgar/data/1/123/b.htm');
+    INSERT INTO company_dossiers VALUES ('A','published'), ('B','draft');
+    INSERT INTO dossier_sources VALUES ('A','https://example.org/'), ('B','https://private.example/');
+    ${query};
+    ${query};
+    SELECT total, by_ticker FROM site_source_counts;
+  `;
+  const rows = JSON.parse(execFileSync(sqliteBinary(), ["-json", ":memory:", sql], { encoding: "utf8" }));
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].total, 2);
+  assert.deepEqual(JSON.parse(rows[0].by_ticker), { A: 2, B: 1 });
+});

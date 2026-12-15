@@ -1,3 +1,4 @@
+import { sourceQuery } from "../app/data/siteSourceCounts";
 /** Cloudflare Worker entry point for the vinext-starter template. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
@@ -227,6 +228,9 @@ const worker = {
         return;
       }
       if (controller.cron === "*/15 * * * *") {
+        ctx.waitUntil(env.DB.prepare(sourceQuery).run().catch(error => {
+          console.error("Public source count refresh failed. Keeping prior snapshot.", error);
+        }));
         await refreshScheduledDossiers(env, ctx);
         return;
       }
