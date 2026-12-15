@@ -257,9 +257,9 @@ On a new database apply `drizzle/0050_site_source_counts.sql` once and initializ
 
 ## Build and deploy
 
-Disable the legacy Cloudflare Workers Builds triggers in Worker settings. The repository rejects those builds because they previously published feature branches to production. Older branches lack the guard and should be updated from main before pushing.
+Use Cloudflare Workers Builds for `main` only with `npm run build` and `npx wrangler deploy --config dist/server/wrangler.json`. Disable non-production builds in Worker settings. Vite rejects other Cloudflare branches because the integration previously published feature branches to production. Older branches lack the guard and should be updated from main before pushing.
 
-GitHub Actions in `.github/workflows/ci.yml` is the normal deployment path. A push to main runs lint, type checks and tests before the production job builds the same SHA, verifies targets, checks the remote branch head, deploys and verifies the three public endpoints. Pull requests only run checks. Review migrations separately before merging. No database migrations run automatically.
+Cloudflare validates the checked-out main SHA against its build environment, stamps the generated configuration and runs preflight, lint, type checks and tests before publishing. GitHub Actions separately checks pull requests and pushes. Its main-only job verifies the live SHA and statistics across three routes. The backup token is never used to publish code. Apply reviewed database migrations separately before merging.
 
 Inspect `gh run list --workflow ci.yml --branch main` and the deployment log for the exact verified SHA. A failed verification can occur after publishing. Inspect live versions before retrying. For recovery, prefer a tested revert through main. For an urgent rollback, confirm the account and previous healthy Worker version and use Wrangler rollback only with release authorization. Reconcile GitHub immediately afterwards.
 

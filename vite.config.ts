@@ -3,10 +3,10 @@ import { defineConfig } from "vite";
 import hostingConfig from "./.openai/hosting.json" with { type: "json" };
 import { sites } from "./build/sites-vite-plugin.ts";
 
-// The legacy Workers Builds connection ran wrangler deploy on feature branches.
-// GitHub Actions is the only automatic production publisher.
-if (process.env.WORKERS_CI_BRANCH || process.env.WORKERS_CI_COMMIT_SHA) {
-  throw new Error("Workers Builds disabled for this repository. Use GitHub Actions on main.");
+// Never let a preview build use this Worker's production routes.
+if ((process.env.WORKERS_CI_BRANCH || process.env.WORKERS_CI_COMMIT_SHA)
+    && process.env.WORKERS_CI_BRANCH !== "main") {
+  throw new Error("Only main can publish the production Worker. Disable non-production builds in Cloudflare.");
 }
 
 const SITE_CREATOR_PLACEHOLDER_DATABASE_ID =

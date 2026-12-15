@@ -23,37 +23,30 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm test
 
-  deploy:
-    name: Publish and verify Cloudflare
+  production:
+    name: Verify Cloudflare release
     needs: verify
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'kaitehtao/learn-what-you-own'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    concurrency:
-      group: lwyo-production
-      cancel-in-progress: false
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22.13.0
-          cache: npm
-      - run: npm ci
-      - run: npm run build && npm run release:preflight
-      - name: Confirm production target and deploy current main
-        env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          WRANGLER_SEND_METRICS: "false"
+      - name: Wait for Workers Builds and verify all three public endpoints
         run: |
           set -euo pipefail
-          test "$CLOUDFLARE_ACCOUNT_ID" = e5c3672efaf52cf5b417da2b09e687af
-          test -n "$CLOUDFLARE_API_TOKEN"
-          npx wrangler d1 info site-creator-d1 --json | jq -e '.uuid == "8c2f7a1b-aa6e-45be-8e89-8c64bb0be557"'
-          curl -fsS https://learnwhatyouown.com/api/auth/config | jq -e 'any(.. | strings; . == "https://fxmdunpolhqponfchwsz.supabase.co")'
-          latest=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
-          if [ "$latest" != "$GITHUB_SHA" ]; then
-            echo "::notice::Superseded by $latest. Skipping deployment."
-            exit 0
-          fi
-          node scripts/deploy-production.mjs
+          for attempt in {1..30}; do
+            latest=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+            if [ "$latest" != "$GITHUB_SHA" ]; then
+              echo "::notice::Superseded by $latest."
+              exit 0
+            fi
+            if node scripts/verify-authority-parity.mjs --expected-commit "$GITHUB_SHA"; then
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::Cloudflare did not verify the requested release."
+          exit 1
