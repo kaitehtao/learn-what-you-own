@@ -3,6 +3,12 @@ import { defineConfig } from "vite";
 import hostingConfig from "./.openai/hosting.json" with { type: "json" };
 import { sites } from "./build/sites-vite-plugin.ts";
 
+// The legacy Workers Builds connection ran wrangler deploy on feature branches.
+// GitHub Actions is the only automatic production publisher.
+if (process.env.WORKERS_CI_BRANCH || process.env.WORKERS_CI_COMMIT_SHA) {
+  throw new Error("Workers Builds disabled for this repository. Use GitHub Actions on main.");
+}
+
 const SITE_CREATOR_PLACEHOLDER_DATABASE_ID =
   "8c2f7a1b-aa6e-45be-8e89-8c64bb0be557";
 const DOSSIER_INGESTION_QUEUE = "lwyo-dossier-ingestion";

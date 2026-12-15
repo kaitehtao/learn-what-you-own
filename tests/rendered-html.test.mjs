@@ -549,9 +549,11 @@ test("uses authoritative live homepage coverage and deduplicated primary-source 
   assert.doesNotMatch(home, /8,903/);
   assert.doesNotMatch(home, /researchUniverse\.length\.toLocaleString/);
   assert.match(statsRoute, /companies WHERE is_active=1/);
-  assert.match(statsRoute, /sec-accession:/);
-  assert.match(statsRoute, /COUNT\(DISTINCT source_key\)/);
-  assert.match(statsRoute, /cd\.status = 'published'/);
+  assert.match(statsRoute, /FROM site_source_counts/);
+  const refresh = await source("app/data/siteSourceCounts.ts");
+  assert.match(refresh, /sec-accession:/);
+  assert.match(refresh, /COUNT\(DISTINCT source_key\)/);
+  assert.match(refresh, /cd\.status = 'published'/);
   assert.match(statsRoute, /featuredDossiers/);
   assert.match(statsRoute, /Math\.max\(sourceCountsByTicker\[ticker\] \?\? 0/);
   assert.match(statsRoute, /releaseCommit: runtimeEnv\.RELEASE_COMMIT_SHA/);

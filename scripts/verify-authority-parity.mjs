@@ -21,7 +21,7 @@ function canonicalize(value) {
   return value;
 }
 
-// Avoid sending three expensive database scans simultaneously.
+// Keep the production checks sequential to limit D1 load.
 const results = [];
 for (const [name, endpoint] of Object.entries(endpoints)) {
   const response = await fetch(`${endpoint}?authority-check=${cacheBuster}`, {
@@ -46,7 +46,7 @@ for (const result of results) {
 }
 
 const stats = baseline.payload;
-if (!(stats.researchableSymbols > 0 && stats.publishedDossiers > 0 && stats.publishedClaims > 0)) {
+if (!(stats.researchableSymbols > 0 && stats.publishedDossiers > 0 && stats.publishedClaims > 0 && stats.uniquePrimarySources > 0)) {
   throw new Error("Authority check returned an implausibly empty production dataset.");
 }
 

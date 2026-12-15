@@ -251,7 +251,13 @@ management extraction run as separate bounded stages, only one profile job may
 be active at a time, and profile AI work runs on a separate scheduled invocation
 from owner-narrative generation.
 
+## Public source count snapshot
+
+On a new database apply `drizzle/0050_site_source_counts.sql` once and initialize the row using the exported SQL in `app/data/siteSourceCounts.ts`. Production was initialized on 2026-12-15 UTC. The existing 15-minute trigger replaces it atomically. Check `sourcesRefreshedAt` (UTC) on the stats endpoint if freshness is in doubt.
+
 ## Build and deploy
+
+Disable the legacy Cloudflare Workers Builds triggers in Worker settings. The repository rejects those builds because they previously published feature branches to production. Older branches lack the guard and should be updated from main before pushing.
 
 GitHub Actions in `.github/workflows/ci.yml` is the normal deployment path. A push to main runs lint, type checks and tests before the production job builds the same SHA, verifies targets, checks the remote branch head, deploys and verifies the three public endpoints. Pull requests only run checks. Review migrations separately before merging. No database migrations run automatically.
 

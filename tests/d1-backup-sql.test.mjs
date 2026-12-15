@@ -48,9 +48,11 @@ test("checks SQL markers across stream boundaries and hashes the entire file", a
 test("source totals deduplicate filing URLs and SEC accessions across companies", async () => {
   const { sqliteBinary } = await import("../scripts/d1-backup-sql.mjs");
   const { execFileSync } = await import("node:child_process");
-  const route = await readFile(new URL("../app/api/site-stats/route.ts", import.meta.url), "utf8");
+  const route = await readFile(new URL("../app/data/siteSourceCounts.ts", import.meta.url), "utf8");
   const query = route.split("const sourceQuery = `")[1].split("`")[0];
+  const migration = await readFile(new URL("../drizzle/0050_site_source_counts.sql", import.meta.url), "utf8");
   const sql = `
+    ${migration}
     CREATE TABLE filing_facts(ticker, source_url);
     CREATE TABLE dossier_sources(ticker, url);
     CREATE TABLE company_dossiers(ticker, status);
@@ -62,7 +64,11 @@ test("source totals deduplicate filing URLs and SEC accessions across companies"
     INSERT INTO company_dossiers VALUES ('A','published'), ('B','draft');
     INSERT INTO dossier_sources VALUES ('A','https://example.org/'), ('B','https://private.example/');
     ${query};
+    ${query};
+    SELECT total, by_ticker FROM site_source_counts;
   `;
   const rows = JSON.parse(execFileSync(sqliteBinary(), ["-json", ":memory:", sql], { encoding: "utf8" }));
-  assert.deepEqual(rows, [{ ticker: "A", count: 2 }, { ticker: "B", count: 1 }, { ticker: null, count: 2 }]);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].total, 2);
+  assert.deepEqual(JSON.parse(rows[0].by_ticker), { A: 2, B: 1 });
 });

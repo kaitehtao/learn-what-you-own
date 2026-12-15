@@ -704,3 +704,10 @@ export const secOwnershipIndexImports = sqliteTable("sec_ownership_index_imports
 }, (table) => [
   index("sec_ownership_import_status_date_idx").on(table.status, table.indexDate),
 ]);
+
+export const siteSourceCounts = sqliteTable("site_source_counts", {
+  id: integer("id").primaryKey(),
+  total: integer("total").notNull(),
+  byTicker: text("by_ticker").notNull(),
+  refreshedAt: text("refreshed_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
