@@ -187,6 +187,11 @@ struct API {
   static func send(_ req: URLRequest) async throws -> Data {
     let (data, response) = try await session.data(for: req)
     guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+      if req.url?.path == "/auth/v1/token", req.url?.query == "grant_type=refresh_token",
+        let status = (response as? HTTPURLResponse)?.statusCode, [400, 401, 403].contains(status)
+      {
+        throw SessionError.invalid
+      }
       let info = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
       throw Problem(
         (info?["msg"] as? String) ?? (info?["error"] as? String)
@@ -210,20 +215,26 @@ struct API {
   }
 
   struct Login: Decodable {
-    let access_token: String
+    let access_token, refresh_token: String
     let expires_in: Int
   }
   static func login(email: String, password: String) async throws -> Login {
+    try await exchange("password", ["email": email.clean, "password": password])
+  }
+  static func refresh(_ token: String) async throws -> Login {
+    try await exchange("refresh_token", ["refresh_token": token])
+  }
+  static func exchange(_ grant: String, _ fields: [String: String]) async throws -> Login {
     struct Config: Decodable { let url, publishableKey: String }
     let config: Config = try await API().get("auth/config")
     guard config.url == "https://fxmdunpolhqponfchwsz.supabase.co" else {
       throw Problem("Unexpected sign-in service.")
     }
-    var req = URLRequest(url: URL(string: config.url + "/auth/v1/token?grant_type=password")!)
+    var req = URLRequest(url: URL(string: config.url + "/auth/v1/token?grant_type=" + grant)!)
     req.httpMethod = "POST"
     req.setValue(config.publishableKey, forHTTPHeaderField: "apikey")
     req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    req.httpBody = try JSONEncoder().encode(["email": email.clean, "password": password])
+    req.httpBody = try JSONEncoder().encode(fields)
     return try JSONDecoder().decode(Login.self, from: try await send(req))
   }
 }
@@ -391,4 +402,60 @@ struct PublicationComment: Encodable {
   let action = "comment"
   let publicationId: Int
   let body: String
+}
+
+enum SessionError: Error { case invalid }
+struct Alerts: Decodable {
+  struct Notice: Decodable, Identifiable {
+    let id: Int
+    let title, detail, createdAt: String
+    let readAt: String?
+  }
+  let notifications: [Notice]
+  let unread: Int
+}
+struct ReadNotice: Encodable {
+  let id: Int?
+  var action: String { id == nil ? "read_all" : "read" }
+  func encode(to encoder: Encoder) throws {
+    enum Key: String, CodingKey { case id, action }
+    var fields = encoder.container(keyedBy: Key.self)
+    try fields.encodeIfPresent(id, forKey: .id)
+    try fields.encode(action, forKey: .action)
+  }
+}
+struct LessonMarker: Encodable {
+  let ticker: String
+  let noteType = "task"
+  let title: String
+  let body: String
+  let tags: [String]
+  init(ticker: String, index: Int, lesson: String) {
+    self.ticker = ticker
+    title = "Study " + ticker + " · " + lesson
+    body =
+      "Resume at lesson \(index+1) of 4. Open \(ticker) in Research and choose Study the business."
+    tags = ["lwyo-study", "lesson-\(index+1)"]
+  }
+}
+struct StudyNotes: Decodable {
+  struct Notebook: Decodable {
+    let id: Int
+    let ticker: String?
+  }
+  struct Note: Decodable {
+    let notebookId: Int?
+    let tags: [String]
+    let status, updatedAt: String
+  }
+  let notebooks: [Notebook]
+  let notes: [Note]
+  func checkpoint(_ ticker: String) -> Int? {
+    guard let id = notebooks.first(where: { $0.ticker == ticker })?.id else { return nil }
+    return notes.filter {
+      $0.notebookId == id && $0.status == "active" && $0.tags.contains("lwyo-study")
+    }.sorted { $0.updatedAt > $1.updatedAt }.compactMap { note in
+      (0..<4).first { note.tags.contains("lesson-\($0+1)") }
+    }.first
+  }
 }

@@ -14,6 +14,11 @@ struct Community: View {
         }
       }
       if session.active {
+        NavigationLink {
+          AlertsView()
+        } label: {
+          Label("Notifications · \(session.notifications.unread) unread", systemImage: "bell")
+        }
         NavigationLink("My profile · @" + session.user) { Profile(username: session.user) }
       }
       Section("Discover") {
@@ -29,9 +34,11 @@ struct Community: View {
         }
         if feed == "personal" {
           Text(
-            "Star companies in Research to put matching posts first. Stars last until sign-out or app restart."
+            session.active
+              ? "Your private watchlist puts matching posts first. Changes sync with the website."
+              : "Star companies in Research to put matching posts first. Stars last until sign-out or app restart."
           ).font(.footnote).foregroundStyle(.secondary)
-          ForEach(session.interests.sorted(), id: \.self) { symbol in
+          ForEach(session.topics.sorted(), id: \.self) { symbol in
             NavigationLink {
               Dossier(ticker: symbol)
             } label: {
@@ -61,7 +68,7 @@ struct Community: View {
       Section("Posts") {
         PostRows(
           filter: ["feed": ["personal", "showcases"].contains(feed) ? "" : feed],
-          showcases: feed == "showcases", interests: feed == "personal" ? session.interests : [])
+          showcases: feed == "showcases", interests: feed == "personal" ? session.topics : [])
       }
       Section("Study together") {
         NavigationLink {
@@ -76,7 +83,10 @@ struct Community: View {
       Link("Community guidelines", destination: site.appending(path: "community-guidelines"))
     }.navigationTitle("Community").toolbar { AccountButton() }
       .onAppear { session.feedRevision += 1 }
-      .refreshable { session.feedRevision += 1 }
+      .refreshable {
+        session.feedRevision += 1
+        await session.sync()
+      }
   }
 }
 struct Safety: View {

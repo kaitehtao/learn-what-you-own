@@ -18,6 +18,11 @@ struct ResearchHome: View {
         Spacer()
         AccountButton().buttonStyle(.bordered)
       }.padding(.horizontal)
+      if !session.syncIssue.isEmpty {
+        Button(session.syncIssue + " Retry") {
+          Task { if session.active { await session.sync() } else { await session.resume() } }
+        }.font(.footnote).disabled(session.refreshing)
+      }
       HStack {
         Image(systemName: "magnifyingglass")
         TextField("Search by ticker or company", text: $query).autocorrectionDisabled().submitLabel(
@@ -197,18 +202,27 @@ struct Dossier: View {
             Label("Study the business", systemImage: "graduationcap.fill")
               .font(.headline).foregroundStyle(Color.ocean)
           }.accessibilityIdentifier("study")
-          let selected = session.interests.contains(ticker)
-          Button {
-            if selected {
-              session.interests.remove(ticker)
-            } else {
-              session.interests.insert(ticker)
+          if session.active {
+            let saved = session.synced.contains(ticker)
+            Submit(saved ? "Remove from watchlist & For you" : "Save to watchlist & For you") {
+              try await session.api.change(
+                "watchlist", ["ticker": ticker], method: saved ? "DELETE" : "POST")
+              await session.sync()
             }
-          } label: {
-            Label(
-              selected ? "Remove from For you" : "Prioritize in For you",
-              systemImage: selected ? "star.fill" : "star")
-          }.accessibilityIdentifier("interest")
+          } else {
+            let selected = session.interests.contains(ticker)
+            Button {
+              if selected {
+                session.interests.remove(ticker)
+              } else {
+                session.interests.insert(ticker)
+              }
+            } label: {
+              Label(
+                selected ? "Remove from For you" : "Prioritize in For you",
+                systemImage: selected ? "star.fill" : "star")
+            }.accessibilityIdentifier("interest")
+          }
           if session.active {
             NavigationLink("Add to portfolio") { AddPosition(symbol: ticker) {} }
           }
@@ -272,10 +286,12 @@ struct Dossier: View {
         if session.active {
           Submit("Save to watchlist") {
             try await session.api.change("watchlist", ["ticker": ticker])
+            await session.sync()
             notice = "Saved to watchlist."
           }
           Submit("Remove from watchlist") {
             try await session.api.change("watchlist", ["ticker": ticker], method: "DELETE")
+            await session.sync()
             notice = "Removed from watchlist."
           }
         } else {

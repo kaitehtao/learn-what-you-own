@@ -130,6 +130,19 @@ async function getOrCreatePrivateNotebook(
 export async function GET(request: Request) {
   try {
     const { profile, supabase } = await requireSupabaseUser(request);
+    const study = new URL(request.url).searchParams.get("study");
+    if (study) {
+      const headers = { "cache-control": "private, no-store" };
+      const { data: notebook, error } = await supabase.from("research_notebooks").select("id,ticker")
+        .eq("user_id", profile.user_id).eq("ticker", study).maybeSingle();
+      if (error) throw error;
+      if (!notebook) return Response.json({ notebooks: [], notes: [] }, { headers });
+      const result = await supabase.from("research_notes").select("notebookId:notebook_id,tags,status,updatedAt:updated_at")
+        .eq("user_id", profile.user_id).eq("notebook_id", notebook.id).eq("status", "active")
+        .contains("tags", ["lwyo-study"]).order("updated_at", { ascending: false }).limit(10);
+      if (result.error) throw result.error;
+      return Response.json({ notebooks: [notebook], notes: result.data }, { headers });
+    }
     const [notebooksResult, notesResult, attachmentsResult] = await Promise.all([
       supabase.from("research_notebooks").select("*").eq("user_id", profile.user_id).order("company_name"),
       supabase.from("research_notes").select("*").eq("user_id", profile.user_id)

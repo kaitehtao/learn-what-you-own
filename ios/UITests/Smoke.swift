@@ -76,6 +76,9 @@ final class Smoke: XCTestCase {
       XCTAssertTrue(signIn.waitForExistence(timeout: 5))
       signIn.tap()
       XCTAssertTrue(app.secureTextFields.firstMatch.waitForExistence(timeout: 5))
+      let remember = app.switches["Stay signed in on this iPhone"].firstMatch
+      XCTAssertTrue(remember.waitForExistence(timeout: 5))
+      XCTAssertEqual(remember.value as? String, "0")
       app.buttons["Cancel"].tap()
     }
   }

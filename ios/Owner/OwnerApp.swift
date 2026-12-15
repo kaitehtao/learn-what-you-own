@@ -9,7 +9,84 @@ import SwiftUI
   var loginSheet = false
   var active: Bool { api.token != nil }
   var expires = Date.distantFuture
-  func leave() {
+  var restoring = true
+  var syncIssue = ""
+  var refreshing = false
+  var notifications = Alerts(notifications: [], unread: 0)
+  var synced = Set<String>()
+  var topics: Set<String> { active ? synced : interests }
+  var push = PushClient()
+  var remembered = false
+  var syncGeneration = UUID()
+  func accept(_ login: API.Login, name: String) {
+    let wasActive = active
+    user = name
+    expires = Date().addingTimeInterval(Double(login.expires_in))
+    api = API(login.access_token)
+    if remembered && !wasActive { push.restore(api: api) }
+    syncIssue = ""
+  }
+  func resume() async {
+    guard !refreshing else { return }
+    refreshing = true
+    defer {
+      refreshing = false
+      restoring = false
+    }
+    let key = logoutKey
+    do {
+      guard let saved = try Vault.read() else {
+        if Date() >= expires { leave() }
+        return
+      }
+      let login = try await API.refresh(saved)
+      guard key == logoutKey else { return }
+      try Vault.store(login.refresh_token)
+      let account: Account = try await API(login.access_token).get("account")
+      guard key == logoutKey else { return }
+      guard let name = account.profile.username, name.validHandle else {
+        throw SessionError.invalid
+      }
+      remembered = true
+      accept(login, name: name)
+    } catch {
+      guard key == logoutKey else { return }
+      if error is SessionError {
+        leave()
+        syncIssue = "Session ended. Sign in again."
+      } else {
+        if Date() >= expires { leave(forget: false) }
+        syncIssue = "Couldn’t restore your session. Check your connection and retry."
+      }
+    }
+  }
+  func sync() async {
+    guard active else { return }
+    let key = logoutKey
+    let generation = UUID()
+    syncGeneration = generation
+    do {
+      async let alerts: Alerts = api.get("notifications")
+      async let watch: ResearchHome.Watchlist = api.get("watchlist", ["compact": "1"])
+      let (inbox, list) = try await (alerts, watch)
+      guard key == logoutKey, generation == syncGeneration else { return }
+      notifications = inbox
+      synced = Set(list.items.map(\.ticker))
+      syncIssue = ""
+    } catch {
+      if !Task.isCancelled && key == logoutKey && generation == syncGeneration {
+        syncIssue = "Couldn’t sync watchlist and alerts."
+      }
+    }
+  }
+  func leave(forget: Bool = true) {
+    if forget { Vault.clear() }
+    if forget { push.stop(api: api) }
+    remembered = false
+    push = PushClient()
+    notifications = Alerts(notifications: [], unread: 0)
+    synced.removeAll()
+    syncIssue = ""
     interests.removeAll()
     logoutKey = UUID()
     api = API()
@@ -19,6 +96,7 @@ import SwiftUI
 }
 
 @main struct OwnerApp: App {
+  @UIApplicationDelegateAdaptor(PushDelegate.self) private var delegate
   @State private var session = Session()
   @State private var tab = 0
   @Environment(\.scenePhase) private var phase
@@ -56,11 +134,30 @@ import SwiftUI
       .overlay {
         if phase != .active { Color(uiColor: .systemBackground).ignoresSafeArea().overlay(Brand()) }
       }
-      .onChange(of: phase) { _, _ in if Date() >= session.expires { session.leave() } }
-      .task(id: session.expires) {
-        if session.active {
-          try? await Task.sleep(for: .seconds(max(0, session.expires.timeIntervalSinceNow)))
-          if !Task.isCancelled { session.leave() }
+      .overlay {
+        if session.restoring {
+          Color(uiColor: .systemBackground).ignoresSafeArea().overlay(Brand())
+        }
+      }
+      .task { await session.resume() }
+      .task(id: "\(session.expires.timeIntervalSince1970)-\(phase == .active)") {
+        guard phase == .active, session.active else { return }
+        if Date() >= session.expires {
+          await session.resume()
+          return
+        }
+        await session.sync()
+        while !Task.isCancelled && session.active {
+          let seconds = session.expires.timeIntervalSinceNow
+          if seconds <= 0 || (seconds <= 60 && session.remembered) {
+            await session.resume()
+            if Task.isCancelled || !session.active { return }
+          }
+          do {
+            try await Task.sleep(
+              for: .seconds(max(1, min(60, session.expires.timeIntervalSinceNow))))
+          } catch { return }
+          if session.expires.timeIntervalSinceNow > 60 { await session.sync() }
         }
       }
     }
@@ -89,6 +186,7 @@ struct AccountButton: View {
     if session.active {
       Menu {
         Text("@" + session.user)
+        NavigationLink("Notifications (\(session.notifications.unread))") { AlertsView() }
         Link("Account settings", destination: site.appending(path: "account"))
         Button("Sign out", role: .destructive) { session.leave() }
       } label: {
@@ -117,6 +215,7 @@ struct LoginView: View {
   @Environment(\.dismiss) var dismiss
   @State private var email = ""
   @State private var password = ""
+  @State private var remember = false
   @State private var issue = ""
   @State private var busy = false
   var body: some View {
@@ -125,13 +224,14 @@ struct LoginView: View {
         Section {
           Brand()
           Text(
-            "Use your LearnWhatYouOwn email and password. Your session stays in memory until it expires or you close the app."
+            "Use your LearnWhatYouOwn email and password. Choose whether to keep this iPhone signed in using Keychain."
           ).font(.subheadline)
         }
         Section {
           TextField("Email", text: $email).textContentType(.username).keyboardType(.emailAddress)
             .textInputAutocapitalization(.never).autocorrectionDisabled()
           SecureField("Password", text: $password).textContentType(.password)
+          Toggle("Stay signed in on this iPhone", isOn: $remember)
           if !issue.isEmpty { Text(issue).foregroundStyle(.red) }
           Button(busy ? "Signing in…" : "Sign in") {
             busy = true
@@ -147,9 +247,11 @@ struct LoginView: View {
                 guard let name = account.profile.username, name.validHandle else {
                   throw Problem("Finish setting up your username on the website.")
                 }
-                session.user = name
-                session.expires = Date().addingTimeInterval(Double(login.expires_in))
-                session.api = client
+                if remember { try Vault.store(login.refresh_token) } else { Vault.clear() }
+                session.push.stop(api: session.api)
+                session.push = PushClient()
+                session.remembered = remember
+                session.accept(login, name: name)
                 session.loginSheet = false
               } catch { issue = error.localizedDescription }
             }

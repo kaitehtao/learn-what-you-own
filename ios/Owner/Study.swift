@@ -16,6 +16,8 @@ struct Study: View {
   let ticker: String
   let research: Research
   @State private var lesson = 0
+  @State private var saved: Int?
+  @State private var noteStatus = ""
   @State private var metricID = ""
   @State private var answer: StudyMetric.Direction?
   @State private var included = Set<Citation>()
@@ -43,6 +45,19 @@ struct Study: View {
             Text(prompts[lesson]).font(.system(.title2, design: .serif, weight: .bold))
             ProgressView(value: Double(lesson + 1), total: 4).tint(.cyan)
           }.padding(.vertical, 9).foregroundStyle(.white).listRowBackground(Color.navy)
+        }
+        if session.active {
+          Section("Private notebook") {
+            if let saved, saved != lesson { Button("Resume " + lessons[saved]) { lesson = saved } }
+            Submit("Save this lesson as a private note") {
+              let index = lesson
+              try await session.api.change(
+                "notebook", LessonMarker(ticker: ticker, index: index, lesson: lessons[index]))
+              saved = index
+              noteStatus = "Saved to your website notebook. Source selections stay on this screen."
+            }
+            if !noteStatus.isEmpty { Text(noteStatus).font(.footnote) }
+          }
         }
         switch lesson {
         case 0:
@@ -97,6 +112,13 @@ struct Study: View {
         }
       }.id(lesson).contentMargins(.top, 14, for: .scrollContent)
     }.background(Color(uiColor: .systemGroupedBackground)).navigationTitle("Study the business")
+      .task(id: session.user) {
+        guard session.active else { return }
+        do {
+          let data: StudyNotes = try await session.api.get("notebook", ["study": ticker])
+          if !Task.isCancelled { saved = data.checkpoint(ticker) }
+        } catch { if !Task.isCancelled { noteStatus = "Couldn’t load your saved lesson." } }
+      }
       .toolbar(.visible, for: .navigationBar)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {

@@ -4,6 +4,29 @@ import Foundation
   static func main() async throws {
     let client = API()
     let decoder = JSONDecoder()
+    let login = try decoder.decode(
+      API.Login.self,
+      from: Data(#"{"access_token":"temporary","refresh_token":"rotated","expires_in":3600}"#.utf8))
+    precondition(login.refresh_token == "rotated")
+    let alerts = try decoder.decode(
+      Alerts.self,
+      from: Data(
+        #"{"notifications":[{"id":14,"title":"Test","detail":"Notice","readAt":null,"createdAt":"2026-01-01"}],"unread":1}"#
+          .utf8))
+    precondition(alerts.unread == 1 && alerts.notifications.first?.id == 14)
+    let mark =
+      try JSONSerialization.jsonObject(with: JSONEncoder().encode(ReadNotice(id: nil)))
+      as! [String: String]
+    precondition(mark == ["action": "read_all"])
+    let marker = LessonMarker(ticker: "TEST", index: 1, lesson: "Numbers")
+    precondition(marker.tags == ["lwyo-study", "lesson-2"])
+    let notes = try decoder.decode(
+      StudyNotes.self,
+      from: Data(
+        #"{"notebooks":[{"id":2,"ticker":"TEST"}],"notes":[{"notebookId":2,"tags":["lwyo-study","lesson-2"],"status":"active","updatedAt":"2026-01-01"},{"notebookId":2,"tags":["lwyo-study","lesson-3"],"status":"archived","updatedAt":"2026-01-02"},{"notebookId":2,"tags":["lwyo-study","lesson-5"],"status":"active","updatedAt":"2026-01-03"}]}"#
+          .utf8))
+    precondition(notes.checkpoint("TEST") == 1 && notes.checkpoint("OTHER") == nil)
+    print("Passed session, notification and private lesson checks.")
     let stocks: Universe = try await client.get("universe", ["q": "AAPL"])
     precondition(stocks.companies.first?.ticker == "AAPL")
     let research: Research = try await client.get("research", ["ticker": "AAPL"])
