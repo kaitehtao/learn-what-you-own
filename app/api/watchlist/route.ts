@@ -15,6 +15,9 @@ export async function GET(request: Request) {
     const { data, error } = await supabase.from("watchlist_items").select("id,ticker,created_at").eq("user_id", profile.user_id).order("ticker");
     if (error) throw error;
     const tickers = (data ?? []).map((row) => row.ticker);
+    if (new URL(request.url).searchParams.get("compact") === "1") {
+      return Response.json({ items: tickers.map(ticker => ({ ticker })) }, { headers: { "Cache-Control": "private, no-store" } });
+    }
     const calendar = await refreshEarningsCalendar(tickers);
 
     // Alert creation is a secondary convenience. A missing notification
