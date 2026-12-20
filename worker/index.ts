@@ -14,6 +14,7 @@ interface Env {
   SUPABASE_URL: string;
   SUPABASE_PUBLISHABLE_KEY: string;
   NOTIFICATION_CRON_SECRET: string;
+  APNS_ENABLED?: string;
   NOTIFICATION_SITE_URL?: string;
   DOSSIER_INGESTION_QUEUE: Queue<DossierSourceBackfillMessage>;
   IMAGES: {
@@ -191,6 +192,10 @@ const worker = {
     // Pacific, including across daylight-saving changes.
     ctx.waitUntil((async () => {
       if (controller.cron === "0-59/5 * * * *") {
+        if (env.APNS_ENABLED === "1") {
+          ctx.waitUntil(runScheduledEndpoint(env, ctx, "/api/notifications/dispatch", "learn-what-you-own-alerts/1.0")
+            .then(response => { if (!response.ok) throw new Error("Push dispatch failed"); }));
+        }
         await refreshScheduledSecFacts(env, ctx);
         return;
       }
