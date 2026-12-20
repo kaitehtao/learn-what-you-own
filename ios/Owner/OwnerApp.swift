@@ -188,6 +188,10 @@ struct AccountButton: View {
         Text("@" + session.user)
         NavigationLink("Notifications (\(session.notifications.unread))") { AlertsView() }
         Link("Account settings", destination: site.appending(path: "account"))
+        NavigationLink("Delete account") { AccountDeletion() }
+        Link("Support", destination: site.appending(path: "feedback"))
+        Link("Terms", destination: site.appending(path: "terms"))
+        Link("Privacy policy", destination: site.appending(path: "privacy"))
         Button("Sign out", role: .destructive) { session.leave() }
       } label: {
         Label("Account", systemImage: "person.crop.circle.fill")
@@ -258,6 +262,8 @@ struct LoginView: View {
           }.disabled(busy || email.clean.isEmpty || password.isEmpty)
         }
         Link("Create an account or reset password", destination: site.appending(path: "login"))
+        Link("Support", destination: site.appending(path: "feedback"))
+        Link("Terms", destination: site.appending(path: "terms"))
         Link("Privacy policy", destination: site.appending(path: "privacy"))
       }.navigationTitle("Member access")
         .interactiveDismissDisabled(busy)
@@ -337,5 +343,50 @@ struct Submit: View {
     } message: {
       Text(issue)
     }
+  }
+}
+
+private struct AccountDeletion: View {
+  @Environment(Session.self) var session
+  @State private var confirmation = ""
+  @State private var revision = UUID()
+  private let path = "account/deletion-request"
+
+  var body: some View {
+    let phrase = "REQUEST DELETE @" + session.user
+    Remote(
+      key: session.user + revision.uuidString,
+      fetch: { () -> DeletionStatus in
+        try await session.api.get(path)
+      }
+    ) { state in
+      Form {
+        if state.pending {
+          Section("Deletion requested") {
+            Text("Your request is awaiting review. You can cancel it while it is pending.")
+            Submit("Cancel deletion request") {
+              try await session.api.change(path, [String: String](), method: "DELETE")
+              revision = UUID()
+            }
+          }
+        } else {
+          Section("Delete @" + session.user) {
+            Text(
+              "This requests permanent deletion of your account and associated data across the app and website. An administrator reviews the request before deletion. Once deleted, your account cannot be restored."
+            )
+            Text("To confirm, type the following exactly.")
+            Text(phrase).font(.body.monospaced()).textSelection(.enabled)
+            TextField("Confirmation", text: $confirmation)
+              .textInputAutocapitalization(.never).autocorrectionDisabled()
+            Submit("Request account deletion") {
+              try await session.api.change(path, ["confirmation": phrase])
+              confirmation = ""
+              revision = UUID()
+            }.disabled(confirmation != phrase).tint(.red)
+          }
+        }
+        Link("Privacy policy", destination: site.appending(path: "privacy"))
+      }
+    }.navigationTitle("Delete account").toolbar(.visible, for: .navigationBar)
   }
 }

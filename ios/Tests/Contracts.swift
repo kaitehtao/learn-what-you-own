@@ -4,6 +4,14 @@ import Foundation
   static func main() async throws {
     let client = API()
     let decoder = JSONDecoder()
+    for (json, pending) in [
+      (#"{"request":null}"#, false),
+      (#"{"request":{"status":"requested"}}"#, true),
+      (#"{"request":{"status":"cancelled"}}"#, false)
+    ] {
+      let state = try decoder.decode(DeletionStatus.self, from: Data(json.utf8))
+      precondition(state.pending == pending)
+    }
     let login = try decoder.decode(
       API.Login.self,
       from: Data(#"{"access_token":"temporary","refresh_token":"rotated","expires_in":3600}"#.utf8))

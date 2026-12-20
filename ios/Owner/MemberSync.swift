@@ -116,17 +116,20 @@ struct AlertsView: View {
   @Environment(Session.self) var session
   var body: some View {
     List {
-      Section {
-        if !session.remembered {
-          Text("Use Stay signed in when logging in to enable push on this device.").font(.footnote)
+      #if MEMBER_PUSH
+        Section {
+          if !session.remembered {
+            Text("Use Stay signed in when logging in to enable push on this device.").font(
+              .footnote)
+          }
+          Submit("Enable push on this iPhone") { try await session.push.start(api: session.api) }
+            .disabled(!session.remembered)
+          Button("Disable push on this iPhone") { session.push.stop(api: session.api) }
+          if !session.push.message.isEmpty { Text(session.push.message).font(.footnote) }
+        } footer: {
+          Text("Lock screen alerts show a generic notice. Open the app to read details.")
         }
-        Submit("Enable push on this iPhone") { try await session.push.start(api: session.api) }
-          .disabled(!session.remembered)
-        Button("Disable push on this iPhone") { session.push.stop(api: session.api) }
-        if !session.push.message.isEmpty { Text(session.push.message).font(.footnote) }
-      } footer: {
-        Text("Lock screen alerts show a generic notice. Open the app to read details.")
-      }
+      #endif
       Section("\(session.notifications.unread) unread") {
         if !session.syncIssue.isEmpty { Text(session.syncIssue) }
         if session.notifications.unread > 0 {

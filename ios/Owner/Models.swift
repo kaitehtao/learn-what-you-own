@@ -459,3 +459,9 @@ struct StudyNotes: Decodable {
     }.first
   }
 }
+
+struct DeletionStatus: Decodable {
+  struct Request: Decodable { let status: String }
+  let request: Request?
+  var pending: Bool { request?.status == "requested" }
+}
